@@ -249,7 +249,23 @@ function check(name, ok, detail = ''){
   const pv = await page.evaluate(() => ({
     h: document.documentElement.scrollHeight, ctrlHidden: $('#ctrlSlot').hidden,
     keys: !!$('#playSlot .keys-sec'), strips: document.querySelectorAll('.kstrip').length }));
-  check('Play view shows Keys and fits 1920x900', pv.h <= 900 && pv.ctrlHidden && pv.keys && pv.strips === 13, JSON.stringify(pv));
+  check('Play view shows Keys and fits 1920x900', pv.h <= 900 && pv.keys && pv.strips === 13, JSON.stringify(pv));
+  // Every control stays reachable in Play: the controls row (LFOs, Filter, Swell, Delay, Reverb) shows by default,
+  // and the Controls tab hides it for room
+  {
+    const row = () => page.evaluate(() => ({ hidden: $('#ctrlSlot').hidden, lfo: !!$('#ctrlSlot').offsetParent &&
+      [...document.querySelectorAll('#ctrlSlot h3')].some(h => h.textContent === 'LFO 1'),
+      tab: $('.perfbar .tab').textContent, pressed: $('.perfbar .tab').getAttribute('aria-pressed'),
+      fits: document.documentElement.scrollHeight <= innerHeight }));
+    const a = await row();
+    check('Play view keeps the LFOs and the rest of the controls row', !pv.ctrlHidden && a.lfo && a.tab === 'Controls' && a.pressed === 'true' && a.fits, JSON.stringify(a));
+    await page.click('.perfbar .tab'); await page.waitForTimeout(150);
+    const b = await row();
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('dronebox.playctrl')));
+    await page.click('.perfbar .tab'); await page.waitForTimeout(150);
+    const c = await row();
+    check('the Controls tab hides and shows the row, and is remembered', b.hidden && b.pressed === 'false' && kept === false && !c.hidden && c.lfo, JSON.stringify({ b, c }));
+  }
   const stripPt = (i, frac, pg = page) => pg.evaluate(([i, frac]) => {
     const q = keysUI.strips[i].el.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height * frac };
   }, [i, frac]);
@@ -699,6 +715,9 @@ function check(name, ok, detail = ''){
   check('expression plates play from the Performance window', pw.plates === 9 && pw.on && pw.fold, JSON.stringify(pw));
   await page.evaluate(() => setView('play'));
   check('Play view leaves Keys in their window', await page.evaluate(() => !$('#playSlot .keys-sec') && !!$('#playSlot .popholder')));
+  await page.evaluate(() => setPlayCtrl(false));
+  check('with the Performance window out, the Play view always shows the controls row', await page.evaluate(() => !$('#ctrlSlot').hidden && ctrlTab.hidden));
+  await page.evaluate(() => setPlayCtrl(true));
   await page.click('.popholder button'); await page.waitForTimeout(300);
   check('Bring back docks Keys in the Play view', await page.evaluate(() => !POPS.keys) && await page.evaluate(() => !!$('#playSlot .keys-sec')));
   await page.evaluate(() => setView('panel'));

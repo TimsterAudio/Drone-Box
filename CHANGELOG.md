@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+_Nothing yet._
+
+## [0.5.0] — 2026-11-28
+
+The last browser version of Drone Box. From here it becomes a native Rust app, in this repository (see the Roadmap's "Going native"). The browser version gets fixes only.
+
 ### Added
 - **Sequencer.** Records what you do and plays it back, so the drone can evolve on its own while you play over it. Open it with the new **Seq** tab on the Performance block (in the Play view or the Performance window).
   - **Record:** press **Rec** and **Play**, then move knobs and faders, press LED buttons and Mutes, hold expression plates and play the Keys. Everything is written into the current pattern as the playhead passes. Touching a control overwrites its lane only from where you start to where you let go.
@@ -18,6 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The user guide has a new **Part 8½: The sequencer**, plus a recipe ("The slow evolution") and troubleshooting entries.
 
 ### Changed
+- **The Play view keeps every control.** It used to swap out the row with the LFOs, Filter, Swell, Delay and Reverb, so the drone's LFOs couldn't be reached while playing. Now that row stays, with the Performance block below it. A new **Controls** tab hides the row when you want bigger Keys and plates (remembered), and with the Performance block in its own window the row always shows.
 - The Performance block's tabs are now **Seq**, **Expression** and **Keys**, and each one switches on and off independently (they used to be Keys / Expression / Both).
 - Fit to window double-checks its result, so tall layouts never need a scrollbar at small scales.
 

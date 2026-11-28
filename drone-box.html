@@ -610,7 +610,7 @@ registerProcessor('db-noise', DbNoise);
 'use strict';
 
 /* ---------- Constants ---------- */
-const VERSION = '0.4.2';   // keep in step with CHANGELOG.md
+const VERSION = '0.5.0';   // keep in step with CHANGELOG.md
 const NOTE_NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
 const RATIOS = [
   ['1/1','1/1 · unison'], ['16/15','16/15 · min 2nd'], ['9/8','9/8 · maj 2nd'], ['6/5','6/5 · min 3rd'],
@@ -2987,13 +2987,32 @@ function buildPerf(){
     stripTabs[k] = b;
     bar.append(b);
   }
+  ctrlTab = el('button', 'popbtn tab', 'Controls');
+  ctrlTab.type = 'button';
+  ctrlTab.title = 'Show or hide the LFO, Filter, Swell, Delay and Reverb row above';
+  ctrlTab.addEventListener('click', () => { setPlayCtrl(!playCtrl); ctrlTab.blur(); });
+  bar.prepend(ctrlTab);
   bar.append(popButton('keys'));
   perfWrap.replaceChildren(bar, seqSec, exprSec, keysSec);
   applyStrips();
 }
 
 /* ---------- Panel / Play view ---------- */
+// Every control stays reachable in every view. Play adds the Performance block under the panel, and the
+// controls row (LFOs, Filter, Swell, Delay, Reverb) stays on unless the Controls tab hides it for room.
+// With the Performance block in its own window, the row always shows.
 let view = store('dronebox.view') === 'play' ? 'play' : 'panel';
+let playCtrl = store('dronebox.playctrl') !== false, ctrlTab = null;
+function setPlayCtrl(on){
+  playCtrl = !!on;
+  store('dronebox.playctrl', playCtrl);
+  lcd.show('Controls row', playCtrl ? 'Shown' : 'Hidden');
+  applyView();
+}
+function syncCtrlRow(){
+  $('#ctrlSlot').hidden = view === 'play' && !POPS.keys && !playCtrl;
+  if (ctrlTab){ ctrlTab.setAttribute('aria-pressed', playCtrl); ctrlTab.hidden = !!POPS.keys; }
+}
 function setView(v){
   view = v;
   store('dronebox.view', v);
@@ -3001,7 +3020,7 @@ function setView(v){
 }
 function applyView(){
   const play = view === 'play';
-  $('#ctrlSlot').hidden = play;
+  syncCtrlRow();
   $('#playSlot').hidden = !play;
   if (!POPS.keys && perfWrap.parentNode !== $('#playSlot')) $('#playSlot').append(perfWrap);
   fitToWindow();
@@ -3022,6 +3041,7 @@ const popGeom = () => store('dronebox.popgeom') || {};
 let restoreQueue = (store('dronebox.pops') || []).filter(n => POP_SPECS[n]);   // open last time, not reopened yet
 let closingAll = false;
 function savePopState(){
+  syncCtrlRow();
   restoreQueue = restoreQueue.filter(n => !POPS[n]);
   if (!closingAll) store('dronebox.pops', [...new Set([...Object.keys(POPS), ...restoreQueue])]);
   syncPopButtons(); syncRestore();
@@ -3077,8 +3097,8 @@ function adopt(name, win, pip){
   win.addEventListener('pagehide', () => { remember(); popIn(name); });
   drawLoop(win);
   win.focus();
-  fitToWindow();
   savePopState();
+  fitToWindow();
 }
 
 function popIn(name){

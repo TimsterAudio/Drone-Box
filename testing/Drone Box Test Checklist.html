@@ -109,7 +109,7 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff;fo
 
 <script>
 'use strict';
-const VERSION = '0.4.2';
+const VERSION = '0.5.0';
 const STORE = 'dronebox.testrun.' + VERSION;
 
 // Each check: [id, what to do, what should happen]
@@ -201,13 +201,27 @@ const SECTIONS = [
     ['E7', 'Try Bloom; then change a plate\'s controls with the two chips at its foot.', 'Bloom opens fold, filter and reverb together. The chips list the choices and the plate then plays what you picked.'],
     ['E8', 'Choose Release: Hold, press a plate and let go; tap it again; try Clear.', 'The plate stays (its corner LED lights) until tapped or cleared.'],
     ['E9', 'Turn Swell off, then press an OSC plate on a muted oscillator.', 'With Swell off it stays silent; with Swell on it comes in.'],
-    ['E10', 'Try the Keys / Expression / Both tabs, in the Play view and in the Performance window.', 'Each shows the right bank; the choice is remembered.'],
+    ['E10', 'Try the Seq / Expression / Keys tabs, in the Play view and in the Performance window.', 'Each switches its block on or off, in any combination; the choice is remembered.'],
     ['E11', 'Save a patch after changing some plate chips, load another, then load yours again.', 'Your plate choices come back with the patch.'],
   ]],
+  ['Sequencer (new in 0.5)', [
+    ['S1', 'Click View › Play and light the Seq tab. Press Rec, then the sequencer\'s Play. Over one pass, turn the filter Cutoff, press an LFO Destination button and play a few Keys.', 'The playhead runs red while recording; lanes appear for what you touched and notes appear in the grid.'],
+    ['S2', 'Press Rec again to stop recording and let it loop.', 'Your moves and notes play back in time: the knobs and buttons move by themselves, the notes sound where they were played.'],
+    ['S3', 'While it plays, hold a knob that has a lane, then let go.', 'The lane pauses while you hold it and takes over again after you let go.'],
+    ['S4', 'Record a plate gesture, then a second pass touching the same control only halfway through.', 'Only the part you touched is replaced; the rest of the lane is kept.'],
+    ['S5', 'Edit on the timeline: click the note grid to add a note, click it to delete, drag one and drag its end. Drag on a lane; Shift-drag to erase; use + Add lane… to draw one by hand.', 'Each edit works and plays back as drawn.'],
+    ['S6', 'Fill pattern B, then press B while A plays. Then turn on Chain.', 'B blinks and starts at the end of A. With Chain on, every pattern with something in it plays in turn.'],
+    ['S7', 'Switch Time to Free and change the length; switch back to Tempo and change the tempo while playing.', 'Free shows seconds; tempo changes keep the playhead in its place.'],
+    ['S8', 'Try Quantise notes, Snap, Copy, Paste and Clear.', 'They do what they say; Clear asks first.'],
+    ['S9', 'Save the patch, load another, then load yours. Then turn on Keep and load another patch while playing.', 'The sequence comes back with the patch. With Keep, the sequence carries on over the new patch.'],
+    ['S10', 'Stop the drone and play the sequencer with notes in it.', 'The Keys notes still sound; Stop releases everything.'],
+  ]],
   ['Windows and views (new in 0.3)', [
+    ['W0', 'Click View › Play.', 'The whole panel stays, including the LFO / Filter / Swell / Delay / Reverb row, with the Performance block below it. Everything fits without scrolling.'],
+    ['W00', 'Click the Controls tab on the Performance block, twice.', 'The controls row hides (the rest grows to fill the space), then comes back. The choice is remembered.'],
     ['W1', 'Click the small Window tab on Monitor.', 'Monitor opens in its own window and keeps drawing; the panel shows "In its own window".'],
     ['W2', 'Close that window (or click Dock or Bring back).', 'Monitor returns to its place on the panel.'],
-    ['W3', 'Click View › Perform.', 'The Performance window opens (Keys and/or plates). In Chrome, Edge or Brave it stays on top of other apps.'],
+    ['W3', 'Click View › Perform.', 'The Performance window opens (sequencer, plates and/or Keys). In Chrome, Edge or Brave it stays on top of other apps. The main window shows the controls row in either view.'],
     ['W4', 'Click into another app, then play the Performance window with the mouse and keyboard.', 'It stays visible and plays (click inside it first for the computer keys).'],
     ['W5', 'Change Panel (Black / Silver) with a window open.', 'The window changes to match.'],
     ['W6', 'Leave a window open, close Drone Box, and open it again.', 'The section that was in a window has a glowing tab; one click reopens it at its last size.'],

@@ -32,7 +32,7 @@ The `<script>` block is split into sections with `/* ---------- Name ---------- 
 | Expression plates | `exprSec`, `EXPR_PLATES`, `renderExpr()`, `exprContrib()` (what each plate does), `exprApply()` (sends offsets to the engine), `bindPlates()` |
 | Sequencer | `SEQ` (transport state), `seqPlay()` / `seqStop()`, `seqTick()` (the clock), `seqLanes()`, recording (`seqWrite()`, `seqTouch()`, `seqPlate()`, `seqNoteOn/Off()`), `renderSeq()`, the timeline (`drawSeq()`, `bindSeqCanvas()`) |
 | Performance | `perfWrap` (holds the sequencer, the plates and the Keys), `buildPerf()`, the Seq / Expression / Keys tabs (`setStrips()`, `toggleStrip()`) |
-| Panel / Play view | `view`, `setView()`, `applyView()`: the Play view swaps the bottom row for the Keys |
+| Panel / Play view | `view`, `setView()`, `applyView()`, `syncCtrlRow()`: the Play view adds the Performance block under the panel; the controls row (`#ctrlSlot`) stays unless the Controls tab (`setPlayCtrl()`) hides it, and always shows while the Performance block is in its own window |
 | Pop-out windows | `POP_SPECS`, `popOut()`, `adopt()`, `popIn()`, the Window/Dock tabs and the reopen glow |
 | Patches | the preset menu, save, delete, export, import, randomize |
 | Transport | Play/Stop, and `onKeyDown`/`onKeyUp` (Space, plus the Keys), attached to every window |
@@ -166,6 +166,7 @@ A patch is plain JSON. This is what Export writes and what's stored in localStor
 | `dronebox.theme` | `"dark"` or `"silver"` |
 | `dronebox.knobs` | `"caps"` (Colour) or `"pointers"` (Pointer) |
 | `dronebox.view` | `"panel"` or `"play"` |
+| `dronebox.playctrl` | whether the Play view shows the controls row (default `true`) |
 | `dronebox.strips` | what the Performance block shows: a comma-separated list of `seq`, `expr` and `keys` (the old value `both` still means Expression + Keys) |
 | `dronebox.seqkeep` | the sequencer's Keep switch |
 | `dronebox.pops` | names of the sections that were in their own window (they glow, ready to reopen) |

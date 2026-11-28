@@ -77,7 +77,8 @@ In both styles, a fader's cap line takes the family colour.
 - The top strip holds the logo, the LED display, Memory (patch menu and buttons), the meters, master volume, the Panel, Knobs and View switches (grouped tightly in `.switches`), and Play/Stop. It has almost no room to spare at 1920 px; the smoke test checks it stays on one row.
 - Row 2: the six oscillator strips on the left, and a side column with Monitor (the scope and spectrum, which stretch to fill it) above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
-- **View › Play** swaps row 3 for the **Performance** block: the expression plates and/or the Keys, chosen by the Keys / Expression / Both tabs on its top edge. **View › Perform** floats the block in its own always-on-top window from either view.
+- **Every control is reachable in every view.** Views add to the panel; they never take a control away.
+- **View › Play** adds the **Performance** block under row 3: the sequencer, the expression plates and the Keys, switched by the Seq / Expression / Keys tabs on its top edge. A **Controls** tab (first on that edge) can hide row 3 for room; it's a choice, never the default. **View › Perform** floats the block in its own always-on-top window from either view, and row 3 then always shows.
 - **Fit to window:** the page is always laid out at the 1920 px design width, and the whole page is scaled with CSS `zoom` to fit the window (`fitToWindow()`). It never scrolls and never re-wraps, so the panel looks the same on a laptop, in the app window and on a large monitor; only the size changes.
 - **Devices:** desktops, laptops and tablets. A tablet in landscape gets the same panel at about 60% scale; portrait works, but leaves the lower part of the screen empty. **Phones aren't supported**, so there's no stacked or wrapping layout to maintain.
 - **Width budget:** the bottom row (LFO 1, LFO 2, Filter, Swell, Delay, Reverb) has only about 40 px to spare at 1920 px. Widen anything there with care; the smoke test checks that it stays on one row at several zoom levels.
@@ -112,6 +113,20 @@ In both styles, a fader's cap line takes the family colour.
 - While played: an amber glow up to the height, a white dot under the finger, and a faint vertical line through it. A held plate (Hold) lights its corner LED.
 - The bank's controls sit on the left in a compact block: Swell and Clear (single LED buttons), Release (Spring / Hold), Attack and Return knobs.
 - **Keys / Expression / Both** are tabs on the top edge of the Performance block, next to its Window tab. The same tabs travel with it into the Performance window.
+
+## Sequencer
+
+- The **Sequencer** block has its controls on the left, packed into four rows, and the timeline on the right:
+  - row 1: Play and Rec (red, the transport colour), Pattern A–D (orange), Chain (yellow), Keep (grey)
+  - row 2: Time (Tempo / Free) and the Tempo and Bars (or Length) knobs
+  - row 3: Quantise notes
+  - row 4: Snap, Copy, Paste, Clear (grey), and the "+ Add lane…" menu (an LED-display style select)
+- A pattern key shows a dot when the pattern has content, and blinks while it's queued.
+- **The timeline** is an LED screen, like Monitor: dark red background, red-orange ink.
+  - A ruler with bar numbers (Tempo) or times (Free), and the pattern, length and tempo in its corner.
+  - The note grid: one row per Keys strip (2/1 at the top), each note a bar whose brightness follows its pressure; notes in another octave show +1 / −1.
+  - One lane per recorded control, named on the left with a × to delete it. Lanes are drawn red, plates amber (their glow colour); the selected lane is tinted orange.
+  - The playhead is white, or red while recording.
 
 ## Pop-out windows
 

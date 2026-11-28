@@ -2,6 +2,8 @@
 
 Drone Box is a browser drone synthesizer by Timster's Audio Works. The whole instrument is one file, `drone-box.html`. Read `docs/ARCHITECTURE.md` before changing code, and `docs/DESIGN.md` before changing the panel.
 
+**v0.5.0 is the last browser version.** Drone Box is moving to a native Rust app in this repository (ROADMAP, "Going native"). The browser version gets fixes only: no new features. When the Rust workspace arrives, the browser files move to `browser/` and this file is rewritten for the native app.
+
 ## Hard rules
 
 - **Keep it one self-contained file.** No build step, no bundler, no npm dependencies for the app itself. The three `Launch on …` scripts are optional wrappers that open it in a clean app-mode window; keep their window size in step with the design size.

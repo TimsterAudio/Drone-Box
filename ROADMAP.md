@@ -4,13 +4,14 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - When something ships, tick it here and record it in [CHANGELOG.md](CHANGELOG.md).
 - New ideas go in the right section, or in **Ideas parking lot** if they don't fit yet.
 
-**Where we are:** v0.4.2 is out (v0.4.0, plus a fix for delay echoes being cut off and a user guide): the Keys, the expression plates and the Performance window (most of Stage 3), on top of v0.3.1's audio fix.
+**Where we are:** v0.5.0 is out: the sequencer, and a Play view that keeps every control in reach. **It's the last browser version.** Drone Box now moves to a native Rust app, in this repository (see **Going native**, below). The browser version gets fixes only.
 
 **Up next, in order:**
-1. Play with the plates, then settle their defaults and ranges (as v0.4.x tweaks)
-2. Engine pathway Phases 0 and 1 (the rest of the browser hardening; a clean engine interface)
-3. The rest of Stage 3: Setup window, Swarm, XY pad
-4. Stage 4 (modulation), then Engine pathway Phase 2 (Rust DSP), then Stage 5 onward
+1. **Going native, step 1:** the Rust workspace, the engine and the full panel (all controls, presets, saving)
+2. Step 2: Keys and expression plates
+3. Step 3: sequencer, Monitor and pop-out windows; then a native v0.6.0 replaces the browser version
+4. Step 4: the looper (Stage 6), the reason for going native
+5. Then the rest of Stage 3 (Setup window, Swarm, XY pad), Stage 4 (modulation) and Stage 5 onward, all in Rust
 
 ---
 
@@ -22,7 +23,54 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [ ] Hand testers v0.3.0 and its updated checklist (Keys and windows sections)
 - [ ] Gather the "what would you want next?" answers, and adjust this roadmap
 
-## Engine pathway: from browser audio to a native engine
+## Going native: Drone Box in Rust
+
+**Decision (November 2026):** v0.5.0 is the last browser version. Drone Box becomes a **native desktop app written in Rust**, in this repository, so its history shows the whole evolution. This replaces the October plan (a Rust engine compiled to WebAssembly, then a Tauri app around the HTML panel; kept below for the record).
+
+**Why:** browser audio limits buffer size, drivers (no ASIO), thread priority and device choice, and its garbage collector can cause dropouts. v0.3.0 showed how close to those limits the heavier features (looper, granular, Swarm, oversampling) would run, and the looper needs dependable audio input. EQ Box (TimsterAudio/eq-box) has since proved the native stack, including Drone Box's knobs, faders and LED buttons drawn in egui, so a full native port is now the shorter road.
+
+**The stack** (as EQ Box):
+- **Rust**, with the panel in **egui** (via eframe), drawn natively; no web view or browser
+- audio through **cpal**: ASIO and WASAPI on Windows, ALSA / PipeWire / JACK on Linux, CoreAudio on macOS (untested at first); device and buffer size choice
+- **one folder, no install:** a single executable with the fonts and icon built in; GitHub Actions build the Windows and Linux packages and publish the release
+
+**Rules carried over:**
+- **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view used to hide the drone's LFOs; fixed in 0.5.0, and now a design rule.)
+- **Saved patches keep working.** The native app reads and writes the same patch JSON, sequences included, so presets and exported `.dronebox.json` files carry over. Patches saved only in the browser need one Export, then Import.
+- **The engine is free of panel code**, and real-time safe: no locks, allocation, file I/O or logging in the audio callback.
+- **It sounds the same.** Golden renders: the factory patches rendered offline by the browser version are the reference, and the native engine's renders are checked against them in the tests.
+
+**The repository:** the browser version moves to `browser/` (with its launchers, user guide, checklist and smoke test) when the Rust workspace arrives, and keeps working from there. The Rust workspace sits at the root. `CLAUDE.md` and the docs are updated in that change.
+
+### Step 1: Engine and the full panel
+- [ ] Cargo workspace: an engine crate (plain Rust, unit tested) and the app crate; CI with fmt, clippy, tests, and the Windows cross-build
+- [ ] The engine: six wavetable oscillators (with Drift, Fold, FM), noise, the filters (including the ladder), two LFOs, Swell, delay, reverb, limiter; smoothed parameters throughout
+- [ ] Golden renders from the browser version, and tests comparing against them
+- [ ] The whole panel in egui at the 1920 × 900 design size, scaling to fit the window; Black and Silver panels; Colour and Pointer knobs
+- [ ] Presets, Random, Save, Export and Import, in the same patch format
+- [ ] Audio settings: device, buffer size, sample rate
+
+### Step 2: Keys and expression plates
+- [ ] The Keys synth (1–4 voices, its filter and LFO, Latch, Tune, scales, computer keys)
+- [ ] The nine expression plates, with their targets, Spring / Hold and Swell
+
+### Step 3: Sequencer, Monitor and windows (then the native v0.6.0)
+- [ ] The sequencer, with sample-accurate timing
+- [ ] Monitor (scope, spectrum, meters)
+- [ ] Pop-out windows, including an always-on-top Performance window
+- [ ] Release v0.6.0: the first native Drone Box
+
+### Step 4: The looper
+- [ ] Stage 6 (below), with audio input and latency compensation
+
+### Later, once native
+- [ ] Drone Box as a **plugin** (VST3 / CLAP, via nih-plug) inside a DAW
+- [ ] Use more than one CPU core for heavy parts (granular, many loop tracks)
+- [ ] MIDI in (keyboards and controllers for the Keys, plates and knobs)
+
+<details><summary>The October 2026 plan (superseded)</summary>
+
+#### Engine pathway: from browser audio to a native engine
 
 **Decision (October 2026):** Drone Box will move its sound engine out of the browser in stages, toward a desktop app with a native (Rust) audio engine, keeping the current panel as the UI. It's mainly for one player (the author), so the goal is the best instrument, not the widest reach: project rules ("one file, no build step") may change on the way, as noted below.
 
@@ -30,7 +78,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 **The seam it builds on:** the panel never makes sound itself. It changes `patch` and calls `engine.apply…()`, `play()`, `stop()` and `keyOn()`/`keyOff()`. Each phase keeps that seam and makes it cleaner, so the engine can be swapped without rebuilding the panel.
 
-### Phase 0: Harden the browser engine (v0.3.x, now)
+#### Phase 0: Harden the browser engine (v0.3.x, now)
 - [x] Gate silent DSP, block-rate maths, no allocation in worklets, a 48 kHz cap, and the footer audio readout (v0.3.1)
 - [ ] A **performance budget** in the smoke test: render a worst-case patch offline and fail if it costs more than an agreed share of a core, measured against a reference task so it works on any machine
 - [ ] Rules for new DSP in `CLAUDE.md`: gated when silent, block-rate parameters, no allocation, benchmark before and after
@@ -39,7 +87,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 *Exit check:* the heaviest factory patch with four Keys runs clean on the reference Windows machine, and the smoke test guards the budget.
 
-### Phase 1: A clean engine interface (small; do soon)
+#### Phase 1: A clean engine interface (small; do soon)
 - [ ] Document the **engine API** in `ARCHITECTURE.md`: everything the panel may call or read
 - [ ] Stop the panel reaching into Web Audio internals. Today it reads `engine.ctx`, the three analysers, `keyMap`, `ready` and `dsp` directly. Replace them with engine methods:
   - `status()`: running / fading / stopped, sample rate, latency, dropouts, mode
@@ -50,7 +98,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 *Exit check:* the panel uses only the documented API; the smoke test and golden renders pass.
 
-### Phase 2: DSP in Rust, running in the browser as WebAssembly (before Stage 5)
+#### Phase 2: DSP in Rust, running in the browser as WebAssembly (before Stage 5)
 - [ ] Set up a Rust DSP crate, compiled to WebAssembly and run inside one AudioWorklet
 - [ ] Port the custom processors first (oscillator, ladder, noise), behind the same parameters; check them against the golden renders
 - [ ] Then move the built-in Web Audio parts (filters, delay, reverb, panning, mixing) into Rust as well, so the whole sound engine is one Rust graph in one worklet
@@ -62,7 +110,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 *Why before Stage 5:* Stage 5 is the DSP-heavy stage (new reverb, tape delay, shimmer, chorus). Doing Phase 2 first means writing those once, in Rust, instead of in JavaScript and again later. Stage 4 (modulation) is mostly control-rate, so it can come first.
 
-### Phase 3: Desktop app (Tauri + native engine)
+#### Phase 3: Desktop app (Tauri + native engine)
 - [ ] A Tauri app for Windows, macOS and Linux: the existing panel as the UI, the same Rust engine running natively, connected through Tauri commands and events in place of Web Audio
 - [ ] Native audio I/O (`cpal`): choice of device and **buffer size**; **ASIO** on Windows, CoreAudio on Mac, ALSA / PipeWire / JACK on Linux; multichannel outputs
 - [ ] Audio **inputs** with known latency (needed by the Stage 6 looper)
@@ -72,9 +120,11 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 *Exit check:* all factory patches play on the desktop app at a lower latency than in the browser, on Windows and one other system.
 
-### Phase 4: Optional extras once native
+#### Phase 4: Optional extras once native
 - [ ] Drone Box as a **plugin** (VST3 / CLAP, via nih-plug) inside a DAW
 - [ ] Use more than one CPU core for heavy parts (granular, many loop tracks)
+
+</details>
 
 ---
 
@@ -185,7 +235,23 @@ A semi-modular patch bay: the modulation matrix drawn as cables. Mock-up: [docs/
 - [ ] Shimmer: reverb with a pitch-shifted feedback path
 - [ ] Master EQ (tilt, low cut, high cut)
 
+## Sequencer (v0.5.0) ✅
+
+- [x] Record knob and fader moves, LED buttons, Mutes, expression plates and Keys notes into a pattern, with "touch" overwriting
+- [x] Playback on the audio clock (notes scheduled ahead), lanes that pause while you hold their control
+- [x] A timeline editor: note grid (add, delete, move, lengthen), lanes (draw, erase, delete, add by hand)
+- [x] Patterns A–D with their own lengths, queued switching, Chain; Tempo or Free time; Quantise and Snap; Copy, Paste, Clear, Keep
+- [x] Saved with the patch, checked on load
+- [ ] Record Keys glides and pressure changes during a note (notes keep their starting pitch and pressure for now)
+- [ ] A song mode: patterns in any order, with repeats
+- [ ] Per-lane options: smooth or stepped, and a lane on/off switch
+- [ ] Undo for recording passes and edits
+- [ ] Swing and note probability (gentle variation for long drones)
+
 ## Stage 6: The looper
+
+**Decided (October 2026):** the looper is the reason to go native. Recording a mic or instrument in time, holding long takes in memory and saving loops as WAV files are all where the browser is weakest. It's the headline feature of the native Drone Box (Step 4 of **Going native**).
+
 
 - [ ] 4–8 loop tracks with record, overdub and undo
 - [ ] Half-speed and reverse per track
@@ -203,7 +269,7 @@ A semi-modular patch bay: the modulation matrix drawn as cables. Mock-up: [docs/
 - [ ] A fully free modular (add any number of modules, patch anything): **parked**. It's a different instrument with open-ended audio cost; the Stage 4 Patch view covers patching within fixed modules.
 - [ ] Web MIDI: MIDI learn for any control, and notes in to the Keys section (Chrome, Edge and Brave only)
 - [ ] Multichannel output for audio interfaces with more than two outputs
-- [ ] A real installed app: now planned as the **Engine pathway, Phase 3** (Tauri + native engine), above
+- [ ] A real installed app: now the native Rust app (**Going native**, above)
 
 ---
 

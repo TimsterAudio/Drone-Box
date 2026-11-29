@@ -239,14 +239,14 @@ pub fn fmt_oct(n: i32) -> String {
     format!("{}{n}", if n > 0 { "+" } else { "" })
 }
 
-/// A linear spec.
+/// A linear spec. A `step` of 0 means 1% of the range: the browser's value grid for linear controls.
 pub fn lin(min: f32, max: f32, default: f64, step: f32) -> Spec {
     Spec {
         min,
         max,
         default: default as f32,
         log: false,
-        step,
+        step: if step > 0.0 { step } else { (max - min) / 100.0 },
     }
 }
 

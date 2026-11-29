@@ -1,31 +1,38 @@
 # Drone Box: working conventions
 
-Drone Box is a browser drone synthesizer by Timster's Audio Works. The whole instrument is one file, `drone-box.html`. Read `docs/ARCHITECTURE.md` before changing code, and `docs/DESIGN.md` before changing the panel.
+Drone Box is a drone synthesizer by Timster's Audio Works. Since 0.6 it is a **native Rust app** (egui for the panel, cpal for sound), at the root of this repository. Read `docs/ARCHITECTURE.md` before you change code, and `docs/DESIGN.md` before you change the panel. The roadmap's "Going native" section is the plan.
 
-**v0.5.0 is the last browser version.** Drone Box is moving to a native Rust app in this repository (ROADMAP, "Going native"). The browser version gets fixes only: no new features. When the Rust workspace arrives, the browser files move to `browser/` and this file is rewritten for the native app.
+The browser version (0.1 to 0.5) lives in `browser/`, with its own `browser/CLAUDE.md`. It gets **fixes only**, and it is the reference the native engine is checked against, so don't change how it sounds.
 
 ## Hard rules
 
-- **Keep it one self-contained file.** No build step, no bundler, no npm dependencies for the app itself. The three `Launch on …` scripts are optional wrappers that open it in a clean app-mode window; keep their window size in step with the design size.
-- **No network requests at runtime.** No CDNs, remote fonts, analytics or fetches. Embed assets (base64) if they're truly needed.
-- **Never break saved patches.** Add new patch fields to `defaultPatch()`. Never rename or repurpose existing ones (see "Patch format" in ARCHITECTURE).
-- **Keep the engine free of DOM code.** The UI changes `patch`, then calls `engine.apply…()`.
-- **Route every continuous audio parameter change through `Engine.T()`** (smoothed), so nothing clicks. Discrete selectors (wave index, noise colour) use `Engine.set()`.
-- **DSP lives in the `dsp-worklet` script block.** Keep `WAVE_IDS` there in step with `WAVES` in the main script, and keep the basic (non-worklet) fallback working.
+- **Native, not HTML.** No web views or browser shells.
+- **One folder, no install.** A single executable with its fonts and icon built in. No installer, no runtime downloads.
+- **No network requests at runtime.**
+- **Keep the audio callback real-time safe.** It must not lock, allocate, free, do file I/O or log. The panel talks to the engine only through the command queue (`audio::Cmd`); old reverbs come back through the garbage queue to be freed off the audio thread.
+- **The engine stays free of UI and audio-device code.** Everything in `crates/drone-core` is plain Rust and unit tested. The panel changes the patch; the engine only ever sees `Params` (plain numbers) and commands.
+- **Glide every continuous change** through a `Smooth` with the browser's time constants, so nothing clicks. Discrete choices (wave, filter type, noise colour) switch at once.
+- **It must sound like the browser version.** The golden-render test compares every factory patch's loudness and spectrum with renders from the browser (`browser/tests/golden.js`). If you change the engine on purpose, say why in the changelog; never loosen the tolerances to get a test through.
+- **Never break saved patches.** The patch JSON is shared with the browser version, field for field. Add new fields to `default_value()` in `patch.rs` (and to the browser's `defaultPatch()` if the browser should keep them). Never rename or repurpose existing fields. `Saved` (the app's settings) uses `#[serde(default)]`: add fields with defaults, never rename them.
+- **Every control is reachable in every view.** Views add to the panel; they never take a control away.
+
+## Checks before pushing
+
+```sh
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                                                    # includes the golden renders
+cargo clippy --workspace --target x86_64-pc-windows-gnu -- -D warnings   # Windows still compiles
+```
+
+If you touch the browser version, also run its smoke test: `NODE_PATH="$(npm root -g)" node browser/tests/smoke.js`.
+
+For panel changes, take screenshots and look at them before calling the work done: run the app under Xvfb at about 1920 × 900, 1400 wide and tablet size (1180 × 820), size the window with `xdotool`, and capture it with `import -window root` (see `docs/ARCHITECTURE.md`, "Testing").
 
 ## Workflow
 
-- Do work on a feature branch. `main` always holds a working version.
+- Work on a feature branch. `main` always holds a working version.
 - Open a pull request when the user asks, or merge when they ask.
 - For every user-visible change, add a line under **Unreleased** in `CHANGELOG.md`.
-- When the user calls for a release:
-  - move Unreleased into a new version section, with the date
-  - bump `VERSION` in `drone-box.html` and the version in `README.md`
-  - tick off anything finished in `ROADMAP.md`
-  - update the tester checklist (`testing/Drone Box Test Checklist.html`): its `VERSION`, plus checks for new features
-  - update the user guide (`Drone Box User Guide.html`): the version on its cover, plus anything new or changed (the smoke test checks the version)
-  - merge to `main`. That publishes the release: `.github/workflows/release.yml` sees the new `VERSION`, builds the release zip described in `TESTING.md`, tags the commit `vX.Y.Z` and creates the GitHub release with that version's changelog section as its notes. No manual tagging is needed.
 - Until 1.0, a minor bump (0.x.0) means a new stage or feature set, and a patch bump (0.x.y) means fixes and tweaks.
-- Run the smoke test before pushing, and add checks to it for new behaviour:
-  `NODE_PATH="$(npm root -g)" node tests/smoke.js`
-- For UI changes, take headless screenshots at about 1400 px wide and at tablet size (about 1180 × 820), and look at them before calling the work done. Phones aren't supported, so there's no phone layout to check.
+- The native app's first release is 0.6.0, at the end of "Going native" step 3. Until then, CI builds downloadable Linux and Windows packages on every push (Actions › the run › Artifacts), but nothing is published. The release workflow for the native app comes with step 3.

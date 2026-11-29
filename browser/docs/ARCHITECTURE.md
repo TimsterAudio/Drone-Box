@@ -230,7 +230,7 @@ A section can move into a window of its own and back. `POP_SPECS` lists the sect
 
 ## Engine seam (toward a native engine)
 
-The ROADMAP's **Engine pathway** moves the sound engine to Rust, first as WebAssembly in the browser, then natively in a desktop app. It depends on the panel talking to the engine only through a small interface. Keep that interface clean when adding features.
+Drone Box is now a native Rust app (the repository root; see `docs/ARCHITECTURE.md` there). Its engine reproduces this one's sound, checked by golden renders made from this file by `tests/golden.js`.
 
 **The panel may call:** `play()`, `stop()`, `wake()`, the `apply…()` methods, `keyOn()` / `keyMove()` / `keyOff()` / `keysAllOff()`, and `audible()`. It may read `running`, `solo` and `p` (the patch).
 

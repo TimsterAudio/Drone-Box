@@ -304,7 +304,7 @@ A semi-modular patch bay: the modulation matrix drawn as cables. Mock-up: [docs/
 - [ ] Test on macOS and Linux with the launchers (so far only Windows has been tested by hand)
 - [ ] Bring the default-browser and encoded-address launcher fixes to **Spool** (in Spool's own repo)
 - [ ] A patch format version field, for future migrations
-- [ ] Build the release zip automatically when a version is tagged (a GitHub Action)
+- [x] Publish releases automatically: the Release workflow builds the zip, tags the version and creates the GitHub release when a new `VERSION` reaches `main`
 - [ ] Keep the tester checklist up to date with each release
 - [x] A user guide: `Drone Box User Guide.html` ("Drone Box for Dummies"), shipped in the release zip. Keep it in step with each release.
 

@@ -1,0 +1,44 @@
+[workspace]
+members = ["crates/drone-core"]
+
+[workspace.package]
+# The native app's version. The browser version (browser/drone-box.html) keeps its own.
+version = "0.6.0"
+edition = "2021"
+
+[package]
+name = "drone-box"
+version.workspace = true
+edition.workspace = true
+description = "Drone Box: a six-oscillator drone synthesizer, native for Windows and Linux"
+authors = ["Timster's Audio Works"]
+publish = false
+
+[features]
+default = []
+# Steinberg ASIO support on Windows. Needs the ASIO SDK and LLVM (as EQ Box).
+asio = ["cpal/asio"]
+
+[dependencies]
+drone-core = { path = "crates/drone-core" }
+eframe = { version = "0.36", default-features = false, features = ["glow", "default_fonts", "persistence", "wayland", "x11"] }
+egui = "0.36"
+cpal = "0.18"
+rfd = "0.17"
+rtrb = "0.4"
+realfft = "3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+
+# The engine is DSP-heavy: keep it fast in debug builds and tests too.
+[profile.dev.package.drone-core]
+opt-level = 3
+[profile.dev.package.realfft]
+opt-level = 3
+[profile.dev.package.rustfft]
+opt-level = 3

@@ -2,6 +2,8 @@
 
 The visual language of the Drone Box panel. New controls should follow these rules so the instrument keeps looking like one piece of hardware.
 
+The native panel is the browser panel redrawn in egui, at the same 1920 × 900 design size and the same positions: `src/ui/app.rs` places every section and control at design coordinates, using the widgets in `src/ui/widgets.rs` and `controls.rs` (shared with EQ Box, which took them from this panel). When in doubt, the browser version (`browser/drone-box.html`) is the reference for how something looks.
+
 ## Inspiration
 
 Roland Jupiter-series synths (Jupiter-8 and Jupiter-X), in these details:
@@ -11,15 +13,31 @@ Roland Jupiter-series synths (Jupiter-8 and Jupiter-X), in these details:
 - red LED displays
 - the red, orange, yellow and cream stripe
 
-## Panels
+## Panels (themes)
 
-| | Black (default) | Silver |
-|---|---|---|
-| Panel | `#171717` | `#d5d2ca`, with a faint brushed texture |
-| Legends | cream `#ece8dd` | near-black `#1b1a18` |
-| Section frames | cream at 30% | near-black at 42% |
+Thirteen panel themes, picked from the **Panel** menu in the top strip and remembered between runs. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, optional wooden end cheeks, and **the displays and LEDs**: the main display, every value readout, the patch and panel menus, Monitor's screens, the output meter and the LEDs above the keys. They're defined in `Theme::new()` in `src/ui/theme.rs`. The names are Drone Box's own; the looks are nods to classic instruments.
 
-Things that stay the same on both panels, as on real hardware: the black knobs and fader caps, the red displays, the coloured keys and the LEDs.
+| Theme | Look | Displays and LEDs | A nod to |
+|---|---|---|---|
+| **Black** (default) | `#171717` panel, cream legends, red-orange-yellow-cream stripe | red LED | Roland Jupiter-8 |
+| **Silver** | `#d5d2ca` brushed panel, near-black legends | red LED | Roland Jupiter-X silver |
+| **Walnut** | black panel between walnut cheeks, white legends, metal-skirted knobs, orange / blue / white keys, aluminium stripe | red LED | Moog Minimoog, Sequential Prophet-5 |
+| **Midnight** | blue-black panel, silver-blue legends and frames, blue keys and stripe | blue-green VFD, cyan LEDs | Oberheim OB-series, Matrix-12 |
+| **Ember** | charcoal panel, orange frames, orange keys and stripe | red LED | Korg Polysix and MS-20 |
+| **Ivory** | white panel, black legends, black and orange stripe, black wave keys | red LED | ARP Odyssey |
+| **Bronze** | brushed brown-bronze panel, cream legends, blue and yellow keys | amber, like lamps | Yamaha CS-80 |
+| **Maple** | cream panel between teak cheeks, black legends, red, blue and green keys | amber | EMS VCS3 |
+| **Prism** | black panel, colour-coded red, yellow, blue and green keys and stripe, blue frames | blue LED | Buchla |
+| **Slate** | mid-grey panel, white legends, red and blue keys | red LED | Roland SH-101 and Juno-106 |
+| **Gold** | black panel, gold legends, frames, stripe and pointers | red LED | Sequential Pro-One |
+| **Cobalt** | blue panel, white legends | yellow-green backlit LCD (dark segments) | PPG Wave |
+| **Mint** | dark brown body, membrane-style mint and burgundy keys | grey-green LCD (dark segments) | Yamaha DX7 |
+
+Things that stay the same on every theme: the knob family colours (blue pitch, green tone, red modulation), the black fader caps, the focus ring and the meters' layout. On the red-LED themes the output meter keeps its green, yellow and red segments; on the others it's drawn in the display's own colour, with the top segments in the LED colour.
+
+**Displays** (`Display` in `theme.rs`): `RED_LED`, `AMBER`, `VFD`, `BLUE_LED`, `GREEN_LCD`, `BACKLIT_LCD`. A display is its glass, ink, dim (grid lines) and glow; an LCD has dark ink on light glass and no glow. Menus' drop-down lists stay plain dark menus on every theme, so they're always readable.
+
+A new theme: add a `PanelKind` variant **at the end** (the name is saved), add it to `ALL` with a name and blurb, and describe it in `Theme::new()` as changes from the Black base (the `dark()` and `light()` helpers derive legends, frames and ticks from three colours). Keep legends readable on the panel colour, keep the five key roles distinct, and check the readouts are legible on its display.
 
 ## Type
 
@@ -50,9 +68,9 @@ Knob colour shows **what a control does**, and each colour means the same thing 
 
 | Family | Colour | Controls |
 |---|---|---|
-| Pitch (`fam: 'pitch'`) | blue `#4f8cc9` | Interval, Octave, Detune, Drift; Root Note, Octave, A4, Glide; Keys Octave, Scale, Glide |
-| Tone (`fam: 'tone'`) | green `#5aa86f` | Wave, Fold, FM; Filter Cutoff, Reso, Drive; Keys Wave, Cutoff, Reso, Drive |
-| Modulation (`fam: 'mod'`) | red `#d24b33` | LFO Rate and Depth; Keys LFO Rate, Pitch, Filter, Level |
+| Pitch (`FAM_PITCH`) | blue `#4f8cc9` | Interval, Octave, Detune, Drift; Root Note, Octave, A4, Glide; Keys Octave, Scale, Glide |
+| Tone (`FAM_TONE`) | green `#5aa86f` | Wave, Fold, FM; Filter Cutoff, Reso, Drive; Keys Wave, Cutoff, Reso, Drive |
+| Modulation (`FAM_MOD`) | red `#d24b33` | LFO Rate and Depth; Keys LFO Rate, Pitch, Filter, Level |
 | Level and space (no family) | black | Level, Pan, Noise, Swell, Delay, Reverb, Volume; Keys Attack, Release, Level, Pan |
 
 The **Knobs** switch in the top strip picks between two styles, and the choice is remembered:
@@ -63,27 +81,26 @@ In both styles, a fader's cap line takes the family colour.
 
 ## Key colours
 
+Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`, `.grey`); the table gives the Black theme's colours.
+
 | Colour | Used for |
 |---|---|
-| Red `k-red` | Play / Stop (transport) |
-| Orange `k-orange` | Mute, filter type (drone and Keys), Keys Tune |
-| Yellow `k-yellow` | Solo, LFO destination, Random, Keys Latch |
-| Cream `k-cream` | LFO wave (drone and Keys), noise colour, Keys Voices and Pressure, Save, Export, Import |
-| Grey `k-grey` | Delete, and the Panel, Knobs and View switches (utility) |
+| Red `K_RED` | Play / Stop (transport) |
+| Orange `K_ORANGE` | Mute, filter type (drone and Keys), Keys Tune |
+| Yellow `K_YELLOW` | Solo, LFO destination, Random, Keys Latch |
+| Cream `K_CREAM` | LFO wave (drone and Keys), noise colour, Keys Voices and Pressure, Save, Export, Import |
+| Grey `K_GREY` | Delete, and the Knobs, Audio and View switches (utility) |
 
 ## Layout
 
-- **Design target: a 1920 × 900 window.** At that size the whole instrument fits without scrolling (the smoke test checks this).
-- The top strip holds the logo, the LED display, Memory (patch menu and buttons), the meters, master volume, the Panel, Knobs and View switches (grouped tightly in `.switches`), and Play/Stop. It has almost no room to spare at 1920 px; the smoke test checks it stays on one row.
-- Row 2: the six oscillator strips on the left, and a side column with Monitor (the scope and spectrum, which stretch to fill it) above Root and Noise.
+- **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom) to fit the window. It never scrolls and never re-wraps, so it looks the same on a laptop and a large monitor; only the size changes. A window of another shape gets bars at the sides or below.
+- The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Panel theme menu, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
+- Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
-- **Every control is reachable in every view.** Views add to the panel; they never take a control away.
-- **View › Play** adds the **Performance** block under row 3: the sequencer, the expression plates and the Keys, switched by the Seq / Expression / Keys tabs on its top edge. A **Controls** tab (first on that edge) can hide row 3 for room; it's a choice, never the default. **View › Perform** floats the block in its own always-on-top window from either view, and row 3 then always shows.
-- **Fit to window:** the page is always laid out at the 1920 px design width, and the whole page is scaled with CSS `zoom` to fit the window (`fitToWindow()`). It never scrolls and never re-wraps, so the panel looks the same on a laptop, in the app window and on a large monitor; only the size changes.
-- **Devices:** desktops, laptops and tablets. A tablet in landscape gets the same panel at about 60% scale; portrait works, but leaves the lower part of the screen empty. **Phones aren't supported**, so there's no stacked or wrapping layout to maintain.
-- **Width budget:** the bottom row (LFO 1, LFO 2, Filter, Swell, Delay, Reverb) has only about 40 px to spare at 1920 px. Widen anything there with care; the smoke test checks that it stays on one row at several zoom levels.
+- **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)
+- **Views to come** (steps 2 and 3 of "Going native"): **View › Play** adds the Performance block (sequencer, expression plates, Keys) under row 3, and **View › Perform** floats it in its own always-on-top window. Until then there is only the Panel view, so the View switch isn't shown.
 - Each oscillator strip has a 2-column grid of small knobs: Wave and Octave, Interval and Detune, Pan and Drift, Fold and FM. A tall Level fader runs beside them, as tall as the grid.
-- Oscillator strips are a fixed 182 px wide, so all six line up evenly. They sit on one row from about 1,200 px wide and wrap below that.
+- **Devices:** desktops and laptops, Windows and Linux.
 
 ## Interaction
 
@@ -93,12 +110,17 @@ In both styles, a fader's cap line takes the family colour.
 - **Keyboard:** controls can be focused, with an orange focus ring.
   - Arrow keys move 1% of the travel. **Shift + arrow** moves exactly one step of the control's value grid.
   - Page Up/Down move 10%, and Home/End jump to the ends.
+- **Mouse wheel:** turns a knob or moves a fader while the pointer is over it (Shift for fine).
 - **Value grid:** every continuous control snaps to exact values, so whatever the readout shows is exactly what's stored:
   - an explicit step where one is set, such as 0.1 Hz (A4) or 0.1¢ (Detune, Drift)
   - otherwise 1% for linear controls (levels, amounts, pan)
   - otherwise 3 significant figures for log controls (Cutoff, Reso, Glide, Rate, times)
 
-## Keys
+## Coming in steps 2 and 3
+
+These sections describe the browser version's Keys, plates, sequencer and windows. They are the design to follow when they're ported; the native panel doesn't have them yet.
+
+### Keys
 
 - **13 touch strips**, one per just-intonation interval above the root plus the octave (2/1), labelled with the ratio, its name, its frequency and its computer key. They're dark, rounded plates (like the Solar's touch plates); a centre hairline marks the pressure axis.
 - A held strip lights from the bottom with a red glow up to the pressure height, with a white dot at the top of the glow.
@@ -106,7 +128,7 @@ In both styles, a fader's cap line takes the family colour.
 - Controls, left to right: Latch and Tune (single LED buttons), Voices and Pressure (LED rows), then three groups divided by a thin rule, each with a small title: **Voice** (two rows of four knobs), **Filter** (type buttons over Cutoff, Reso, Drive) and **LFO** (wave buttons over Rate, Pitch, Filter, Level).
 - **Playing:** press to play; the height in the strip is pressure (top is full), or a pen's real pressure. Drag sideways to glide between strips in the scale; Shift + drag slides freely. Computer keys A S D F G H J K L ; ' \ walk up the scale, Z and X change octave.
 
-## Expression plates
+### Expression plates
 
 - **Nine plates:** OSC 1–6, a thin divider, then Filter, Space and Bloom. They're **brushed metal** with an **amber** glow, so they never look like the black note Keys with their red glow.
 - Each plate shows its name and (for oscillators) its interval at the top. Readouts sit above the two chips at the foot: ↕ for height, ↔ for sideways. A chip opens the browser's own list. A dotted chip has only one choice.
@@ -114,7 +136,7 @@ In both styles, a fader's cap line takes the family colour.
 - The bank's controls sit on the left in a compact block: Swell and Clear (single LED buttons), Release (Spring / Hold), Attack and Return knobs.
 - **Keys / Expression / Both** are tabs on the top edge of the Performance block, next to its Window tab. The same tabs travel with it into the Performance window.
 
-## Sequencer
+### Sequencer
 
 - The **Sequencer** block has its controls on the left, packed into four rows, and the timeline on the right:
   - row 1: Play and Rec (red, the transport colour), Pattern A–D (orange), Chain (yellow), Keep (grey)
@@ -128,7 +150,7 @@ In both styles, a fader's cap line takes the family colour.
   - One lane per recorded control, named on the left with a × to delete it. Lanes are drawn red, plates amber (their glow colour); the selected lane is tinted orange.
   - The playhead is white, or red while recording.
 
-## Pop-out windows
+### Pop-out windows
 
 - A section that can float has a small **Window** tab on its top frame edge, at the right (opposite the title). In its window, the tab reads **Dock**.
 - The section's place in the panel shows a slim placeholder: the title, "In its own window" and a **Bring back** button.

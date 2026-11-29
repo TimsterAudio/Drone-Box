@@ -4,14 +4,13 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - When something ships, tick it here and record it in [CHANGELOG.md](CHANGELOG.md).
 - New ideas go in the right section, or in **Ideas parking lot** if they don't fit yet.
 
-**Where we are:** v0.5.0 is out: the sequencer, and a Play view that keeps every control in reach. **It's the last browser version.** Drone Box now moves to a native Rust app, in this repository (see **Going native**, below). The browser version gets fixes only.
+**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **step 1 is done** (the engine and the full panel, checked against the browser's sound), on its way to the first native release, 0.6.0.
 
 **Up next, in order:**
-1. **Going native, step 1:** the Rust workspace, the engine and the full panel (all controls, presets, saving)
-2. Step 2: Keys and expression plates
-3. Step 3: sequencer, Monitor and pop-out windows; then a native v0.6.0 replaces the browser version
-4. Step 4: the looper (Stage 6), the reason for going native
-5. Then the rest of Stage 3 (Setup window, Swarm, XY pad), Stage 4 (modulation) and Stage 5 onward, all in Rust
+1. **Going native, step 2:** Keys and expression plates
+2. Step 3: sequencer, Monitor window and pop-out windows, the Play and Perform views; then the native v0.6.0 replaces the browser version
+3. Step 4: the looper (Stage 6), the reason for going native
+4. Then the rest of Stage 3 (Setup window, Swarm, XY pad), Stage 4 (modulation) and Stage 5 onward, all in Rust
 
 ---
 
@@ -40,15 +39,18 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - **The engine is free of panel code**, and real-time safe: no locks, allocation, file I/O or logging in the audio callback.
 - **It sounds the same.** Golden renders: the factory patches rendered offline by the browser version are the reference, and the native engine's renders are checked against them in the tests.
 
-**The repository:** the browser version moves to `browser/` (with its launchers, user guide, checklist and smoke test) when the Rust workspace arrives, and keeps working from there. The Rust workspace sits at the root. `CLAUDE.md` and the docs are updated in that change.
+**The repository:** the browser version is in `browser/` (with its launchers, user guide, checklist and smoke test) and keeps working from there. The Rust workspace sits at the root, with its own `CLAUDE.md` and `docs/`.
 
-### Step 1: Engine and the full panel
-- [ ] Cargo workspace: an engine crate (plain Rust, unit tested) and the app crate; CI with fmt, clippy, tests, and the Windows cross-build
-- [ ] The engine: six wavetable oscillators (with Drift, Fold, FM), noise, the filters (including the ladder), two LFOs, Swell, delay, reverb, limiter; smoothed parameters throughout
-- [ ] Golden renders from the browser version, and tests comparing against them
-- [ ] The whole panel in egui at the 1920 × 900 design size, scaling to fit the window; Black and Silver panels; Colour and Pointer knobs
-- [ ] Presets, Random, Save, Export and Import, in the same patch format
-- [ ] Audio settings: device, buffer size, sample rate
+### Step 1: Engine and the full panel ✅
+- [x] Cargo workspace: an engine crate (`drone-core`: plain Rust, unit tested) and the app crate; CI with fmt, clippy, tests and release builds on Linux and Windows, plus the browser version's smoke test
+- [x] The engine: six wavetable oscillators (with Drift, Fold, FM), noise, the filters (including the ladder), two LFOs, Swell, delay, reverb (zero-latency partitioned convolution), limiter; smoothed parameters throughout
+- [x] Golden renders from the browser version, and a test comparing against them (within 0.4 dB loudness and 1.8 dB per band at the start)
+- [x] The whole panel in egui at the 1920 × 900 design size, scaling to fit the window; Black and Silver panels; Colour and Pointer knobs; Monitor
+- [x] Presets, Random, Save, Delete, Export and Import, in the same patch format (Keys, plates and sequences kept on the round trip)
+- [x] Audio settings: system, device, buffer size, sample rate
+- [x] Panel themes (13), with displays and LEDs to match: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt, Mint
+- [ ] ASIO builds for Windows (the `asio` feature exists; it needs the SDK in CI, as EQ Box does)
+- [ ] A CPU check on real hardware: the engine renders about 40× faster than real time in release builds, but measure it in the app at small buffers
 
 ### Step 2: Keys and expression plates
 - [ ] The Keys synth (1–4 voices, its filter and LFO, Latch, Tune, scales, computer keys)
@@ -56,8 +58,9 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 
 ### Step 3: Sequencer, Monitor and windows (then the native v0.6.0)
 - [ ] The sequencer, with sample-accurate timing
-- [ ] Monitor (scope, spectrum, meters)
-- [ ] Pop-out windows, including an always-on-top Performance window
+- [x] Monitor (scope, spectrum, meters), in the panel (step 1)
+- [ ] The Play and Perform views; pop-out windows, including an always-on-top Performance window and Monitor
+- [ ] A release workflow for the native app (Linux and Windows packages, as EQ Box's), and a native user guide and tester checklist
 - [ ] Release v0.6.0: the first native Drone Box
 
 ### Step 4: The looper

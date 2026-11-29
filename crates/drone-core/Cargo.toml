@@ -1,0 +1,11 @@
+[package]
+name = "drone-core"
+version.workspace = true
+edition.workspace = true
+description = "Drone Box's sound engine and patch format: plain Rust, no UI or audio-device code"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+realfft = "3"

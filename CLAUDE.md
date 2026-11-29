@@ -24,8 +24,7 @@ Drone Box is a browser drone synthesizer by Timster's Audio Works. The whole ins
   - tick off anything finished in `ROADMAP.md`
   - update the tester checklist (`testing/Drone Box Test Checklist.html`): its `VERSION`, plus checks for new features
   - update the user guide (`Drone Box User Guide.html`): the version on its cover, plus anything new or changed (the smoke test checks the version)
-  - tag the merge commit `vX.Y.Z`. This session can't push tags, so ask the user to create the release on GitHub.
-  - build the release zip described in `TESTING.md`
+  - merge to `main`. That publishes the release: `.github/workflows/release.yml` sees the new `VERSION`, builds the release zip described in `TESTING.md`, tags the commit `vX.Y.Z` and creates the GitHub release with that version's changelog section as its notes. No manual tagging is needed.
 - Until 1.0, a minor bump (0.x.0) means a new stage or feature set, and a patch bump (0.x.y) means fixes and tweaks.
 - Run the smoke test before pushing, and add checks to it for new behaviour:
   `NODE_PATH="$(npm root -g)" node tests/smoke.js`

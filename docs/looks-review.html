@@ -22,7 +22,7 @@ body{margin:0;background:#e9e5dc;font-family:Hanken,sans-serif;color:#222}
 </style></head><body>
 <div style="padding:22px 28px 6px;max-width:1100px">
 <h1 style="font-family:HankenB;margin:0 0 6px">Drone Box looks</h1>
-<p style="font-size:15px;line-height:1.5">Mock-ups for review (29 November 2026): each look changes the hardware, not just the colours: knobs, keys or switches, faders, how sections are framed, and the display technology. The same slice of the panel is drawn in each: the top strip, two oscillator strips, LFO 1 and the filter. They build on TAW-Panel's skins review (2026-10-13), pushed further toward their inspirations, plus the TAW hi-fi look from TAW Equaliser 0.3.5. Look names are Drone Box's own; the instruments that inspired them stay in these notes, never on the panel.</p></div>
+<p style="font-size:15px;line-height:1.5">Mock-ups for review (29 November 2026): each look changes the hardware, not just the colours: knobs, keys or switches, faders, how sections are framed, and the display technology. The same slice of the panel is drawn in each: the top strip, two oscillator strips, LFO 1 and the filter. They build on TAW-Panel's skins review (2026-10-13), pushed further toward their inspirations, plus the TAW hi-fi look from TAW Equaliser 0.3.5. Look names are Drone Box's own; the instruments that inspired them stay in these notes, never on the panel.</p><p style="font-size:15px;line-height:1.5"><b>Outcome (29 November 2026):</b> Ivory (all sliders and toggles) was dropped; the other nine are built, in TAW-Panel 0.6.0 for any Box instrument, and are Drone Box's <b>Look</b> menu.</p></div>
 <div id="out"></div>
 <script>
 const W = 1100, H = 430;
@@ -351,9 +351,6 @@ const LOOKS = [
     blockCol: '#7d2b3a', tints: ['#5f8f7f', '#7d2b3a', '#5f8f7f'], logo: 'dx', display: DX_LCD, stripe: ['#7d2b3a', '#5f8f7f', '#d8cdb2', '#7d2b3a'], stripeH: 3,
     keys: {red: '#7d2b3a', orange: '#7d2b3a', yellow: '#6aa392', cream: '#6aa392', grey: '#5a4a40'}, fam: {pitch: '#9ed1c0', tone: '#9ed1c0', mod: '#e0889a'}, legendFont: 'HankenS',
     note: 'Chocolate-brown panel, <b>flat membrane keys</b> in sage green and burgundy, <b>coloured block headings</b>, flat rotaries and flat slider caps, and a <b>grey-green LCD</b> for every display. Early digital, the most unusual of the set.'},
-  {...base, name: 'Ivory', insp: 'ARP Odyssey, 1972', panel: '#ece8de', legend: '#16150f', dim: '#5e5a50', frame: 'rgba(22,21,15,.4)', tick: '#6e6a60', knobless: true, key: 'toggle', fader: 'coloured', section: 'bar',
-    ruleCol: '#e2641c', legendFont: 'BarlowB', stripe: ['#16150f', '#e2641c', '#16150f'], stripeH: 4, fam: {pitch: '#f0ede4', tone: '#e2641c', mod: '#16150f'},
-    keys: {red: '#d8432a', orange: '#e2641c', yellow: '#16150f', cream: '#16150f', grey: '#9a978f'}, note: 'White panel, <b>sliders with coloured caps instead of knobs</b> (white for pitch, orange for tone, black for modulation), <b>bat-handle toggle switches</b> for the choices, and <b>black header bars</b> with an orange rule. The biggest change of layout: everything slides.'},
   {...base, name: 'Prism', insp: 'Buchla 200 series, 1970s', panel: '#121212', knob: 'buchla', key: 'round', section: 'tile', tints: ['#9c3b2c', '#2d5f9e', '#3d7f50'], display: BLUE_LED, led: '#5aa8ff', stripe: ['#d23c2c', '#eec034', '#2e7cd0', '#38a866'],
     keys: {red: '#ff5a4a', orange: '#ffd24a', yellow: '#ffd24a', cream: '#ffffff', grey: '#aaaaaa'}, fam: {pitch: '#ffd24a', tone: '#ffffff', mod: '#ff8a7a'},
     note: 'Every section is a <b>colour-coded module</b> (red, blue, green…), with <b>small black knobs with coloured caps</b>, <b>lit round buttons</b> and blue LED displays. Playful and modular.'},

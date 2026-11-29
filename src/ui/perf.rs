@@ -968,28 +968,35 @@ fn dot(p: &egui::Painter, c: Pos2) {
 
 /// A small tab on a section's top edge, lit when on.
 pub fn tab(cx: &mut Cx, x: f32, y: f32, label: &str, on: bool, id: &str) -> bool {
-    let f = font(F_LEGEND_BOLD, 10.5);
+    let th = cx.th;
+    let hifi = th.look.hifi();
+    let (shown, f, spacing) = if hifi {
+        (label.to_string(), font(F_HANKEN_SEMI, 11.5), 0.0)
+    } else {
+        (label.to_uppercase(), font(F_LEGEND_BOLD, 10.5), 1.6)
+    };
     let w = cx
         .ui
         .painter()
-        .layout_no_wrap(label.to_uppercase(), f.clone(), Color32::WHITE)
+        .layout_no_wrap(shown.clone(), f.clone(), Color32::WHITE)
         .size()
         .x
         + 20.0;
     let r = Rect::from_min_size(cx.at(x - w, y - 10.0), Vec2::new(w, 20.0));
     let resp = cx.ui.interact(r, egui::Id::new(("tab", id)), egui::Sense::click());
     let p = cx.ui.painter();
-    p.rect_filled(r, CornerRadius::same(3), cx.th.panel);
-    let stroke = if on {
-        FOCUS
-    } else if resp.hovered() {
-        cx.th.legend_dim
-    } else {
-        cx.th.frame
+    let radius = CornerRadius::same(if hifi { 6 } else { 3 });
+    p.rect_filled(r, radius, if hifi { th.raised } else { th.panel });
+    let stroke = match (on, resp.hovered()) {
+        (true, _) if hifi => th.accent,
+        (true, _) => FOCUS,
+        (_, true) => th.legend_dim,
+        _ if hifi => th.line,
+        _ => th.frame,
     };
     p.rect_stroke(
         r,
-        CornerRadius::same(3),
+        radius,
         Stroke::new(if on { 1.5 } else { 1.0 }, stroke),
         StrokeKind::Inside,
     );
@@ -997,10 +1004,10 @@ pub fn tab(cx: &mut Cx, x: f32, y: f32, label: &str, on: bool, id: &str) -> bool
         p,
         r.center(),
         Align2::CENTER_CENTER,
-        &label.to_uppercase(),
+        &shown,
         f,
-        if on { cx.th.legend } else { cx.th.legend_dim },
-        1.6,
+        if on { th.legend } else { th.legend_dim },
+        spacing,
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
@@ -1332,15 +1339,27 @@ impl Perf {
         rule(526.0, 40.0);
         rule(750.0, 40.0);
         let title = |x: f32, s: &str| {
-            text(
-                &painter,
-                Pos2::new(x, y + 50.0) + cx.o,
-                Align2::LEFT_CENTER,
-                &s.to_uppercase(),
-                font(F_LEGEND_BOLD, 10.5),
-                th.legend_dim,
-                2.0,
-            )
+            if th.style.upper {
+                text(
+                    &painter,
+                    Pos2::new(x, y + 50.0) + cx.o,
+                    Align2::LEFT_CENTER,
+                    &s.to_uppercase(),
+                    font(th.style.title, 10.5),
+                    th.legend_dim,
+                    2.0,
+                )
+            } else {
+                text(
+                    &painter,
+                    Pos2::new(x, y + 50.0) + cx.o,
+                    Align2::LEFT_CENTER,
+                    s,
+                    font(th.style.title, 12.0),
+                    th.legend_dim,
+                    0.0,
+                )
+            }
         };
         title(250.0, "Voice");
         title(541.0, "Filter");

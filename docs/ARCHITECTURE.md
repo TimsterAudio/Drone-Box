@@ -17,7 +17,7 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `src/audio.rs` | Sound out through cpal, the command queue, the reverb builder |
 | `src/ui/app.rs` | The panel: state, saving, every section, the Save / Delete prompts and the Audio window |
 | `src/ui/controls.rs` | Knobs, faders and LED-key rows bound to patch values, with legends and readouts |
-| `src/ui/widgets.rs`, `theme.rs` | The panel hardware and colours, shared with EQ Box |
+| `src/ui/widgets.rs`, `theme.rs` | The panel hardware, looks and colours: re-exports of TAW-Panel's Box looks (`taw_panel::widgets`, `taw_panel::theme`), pinned to a commit in `Cargo.toml`. Change them in TAW-Panel, release a version there, then move the pin |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |
 | `src/ui/perf.rs` | The Play view's Performance block: the plates and the Keys, their drawing, and mouse, touch and keyboard playing |
 

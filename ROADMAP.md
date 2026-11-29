@@ -4,7 +4,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - When something ships, tick it here and record it in [CHANGELOG.md](CHANGELOG.md).
 - New ideas go in the right section, or in **Ideas parking lot** if they don't fit yet.
 
-**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with thirteen themes, the Keys and the expression plates, all checked against the browser's sound), on the way to the first native release, 0.6.0.
+**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with nine looks and fifteen colour themes, the Keys and the expression plates, all checked against the browser's sound), on the way to the first native release, 0.6.0.
 
 **Up next, in order:**
 1. **Going native, step 3: sequencer, Monitor window and pop-out windows, the Play and Perform views; then the native v0.6.0 replaces the browser version
@@ -48,6 +48,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] Presets, Random, Save, Delete, Export and Import, in the same patch format (Keys, plates and sequences kept on the round trip)
 - [x] Audio settings: system, device, buffer size, sample rate
 - [x] Panel themes (13), with displays and LEDs to match: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt, Mint
+- [x] Looks (9) that change the hardware as well as the colours, from the reviewed mock-ups (`docs/looks-review.html`): Panel, Blue Line, Walnut, Rocker, Patchbay, Mocha, Prism, TAW Linen, TAW Graphite. Built in TAW-Panel 0.6 so the other Box instruments can have them; the colour themes go on any look, and Linen and Graphite joined them
 - [ ] ASIO builds for Windows (the `asio` feature exists; it needs the SDK in CI, as EQ Box does)
 - [ ] A CPU check on real hardware: the engine renders about 40× faster than real time in release builds, but measure it in the app at small buffers
 

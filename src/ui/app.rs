@@ -8,7 +8,7 @@ use super::controls::*;
 use super::monitor::Monitor;
 use super::perf::{contacts, tab, Contact, Perf, Sink, Space};
 use super::theme::*;
-use super::widgets::{self, lcd, lcd_combo, meter, slanted_text, stripe, text};
+use super::widgets::{self, lcd, lcd_combo, meter, stripe, text};
 use crate::audio::{self, Cmd, Running};
 use drone_core::dsp::convolver::Convolver;
 use drone_core::dsp::rng::Rng;
@@ -38,7 +38,11 @@ pub enum View {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
+    /// The colour theme, unless `own_colours`.
     pub panel: PanelKind,
+    /// The look (the shapes of the hardware), and whether it's in its own colours.
+    pub look: Look,
+    pub own_colours: bool,
     pub knobs: KnobStyle,
     pub audio: audio::Request,
     /// The patch on the panel, as patch JSON.
@@ -63,6 +67,8 @@ impl Default for Saved {
     fn default() -> Self {
         Saved {
             panel: PanelKind::default(),
+            look: Look::default(),
+            own_colours: false,
             knobs: KnobStyle::default(),
             audio: audio::Request::default(),
             current: None,
@@ -77,6 +83,14 @@ impl Default for Saved {
             pin_expr: true,
             pin_keys: true,
         }
+    }
+}
+
+impl Saved {
+    /// The panel's look in its colours.
+    pub fn theme(&self) -> Theme {
+        let colours = if self.own_colours { None } else { Some(self.panel) };
+        Theme::look(self.look, colours, self.knobs)
     }
 }
 
@@ -104,12 +118,12 @@ impl Pop {
 }
 
 fn tab_width(cx: &Cx, label: &str) -> f32 {
-    cx.ui
-        .painter()
-        .layout_no_wrap(label.to_uppercase(), font(F_LEGEND_BOLD, 10.5), Color32::WHITE)
-        .size()
-        .x
-        + 20.0
+    let (shown, f) = if cx.th.look.hifi() {
+        (label.to_string(), font(F_HANKEN_SEMI, 11.5))
+    } else {
+        (label.to_uppercase(), font(F_LEGEND_BOLD, 10.5))
+    };
+    cx.ui.painter().layout_no_wrap(shown, f, Color32::WHITE).size().x + 20.0
 }
 
 /// Where the Play view's parts sit, in design coordinates.
@@ -402,7 +416,7 @@ impl DroneApp {
 impl eframe::App for DroneApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.fit_to_window(ui);
-        let th = Theme::new(self.s.panel, self.s.knobs);
+        let th = self.s.theme();
         set_visuals(ui.ctx(), &th);
         let dt = ui.input(|i| i.stable_dt).min(0.1);
 
@@ -497,7 +511,7 @@ impl eframe::App for DroneApp {
     }
 
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        Theme::new(self.s.panel, self.s.knobs).page.to_normalized_gamma_f32()
+        self.s.theme().page.to_normalized_gamma_f32()
     }
 }
 
@@ -517,69 +531,7 @@ pub(crate) fn set_visuals(ctx: &egui::Context, th: &Theme) {
 }
 
 pub(crate) fn draw_panel_bg(p: &egui::Painter, rect: Rect, th: &Theme) {
-    p.rect_filled(rect, 0, th.panel);
-    match th.finish {
-        Finish::Brushed => {
-            // Faint brushed texture.
-            let mut x = rect.left();
-            while x < rect.right() {
-                p.line_segment(
-                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                    Stroke::new(1.0, Color32::from_white_alpha(14)),
-                );
-                x += 3.0;
-            }
-        }
-        Finish::Plain => {
-            p.rect_filled(
-                Rect::from_min_size(rect.min, Vec2::new(rect.width(), 2.0)),
-                0,
-                Color32::from_white_alpha(8),
-            );
-        }
-    }
-    if let Some(wood) = th.cheeks {
-        for x in [rect.left(), rect.right() - CHEEK] {
-            cheek(
-                p,
-                Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(CHEEK, rect.height())),
-                wood,
-            );
-        }
-    }
-}
-
-/// The width of a wooden end cheek.
-const CHEEK: f32 = 16.0;
-
-/// A wooden end cheek: vertical grain with a few darker streaks, rounded at its outer edge by light.
-fn cheek(p: &egui::Painter, r: Rect, wood: Color32) {
-    p.rect_filled(r, 0, wood);
-    // Grain: a repeatable pattern of lighter and darker lines.
-    let mut seed = 0x9E37_79B9u32;
-    let mut x = r.left();
-    while x < r.right() {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        let t = (seed % 1000) as f32 / 1000.0;
-        let c = if t < 0.5 {
-            lerp_colour(wood, Color32::BLACK, 0.12 + t * 0.3)
-        } else {
-            lerp_colour(wood, Color32::from_rgb(0xd8, 0xa0, 0x6a), (t - 0.5) * 0.35)
-        };
-        p.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], Stroke::new(1.0, c));
-        x += 1.0 + (seed % 3) as f32 * 0.5;
-    }
-    // Shading: darker towards both edges, so it reads as a rounded wooden end.
-    for (i, a) in [(0.0, 70u8), (1.0, 40), (2.0, 20)] {
-        for x in [r.left() + i, r.right() - 1.0 - i] {
-            p.line_segment(
-                [Pos2::new(x + 0.5, r.top()), Pos2::new(x + 0.5, r.bottom())],
-                Stroke::new(1.0, Color32::from_black_alpha(a)),
-            );
-        }
-    }
+    taw_panel::frame::draw_panel_bg(p, rect, th);
 }
 
 /// The LFO wave keys' icons.
@@ -616,6 +568,7 @@ impl DroneApp {
         // Maker badge, logo and model line
         {
             let p = cx.ui.painter();
+            let hifi = th.look.hifi();
             let mut job = LayoutJob::default();
             job.append(
                 "Timster's Audio Works · ",
@@ -637,27 +590,62 @@ impl DroneApp {
             );
             let g = p.layout_job(job);
             let r = Rect::from_min_size(cx.at(55.0, 40.0), g.size() + Vec2::new(22.0, 10.0));
-            p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, th.frame), StrokeKind::Inside);
+            if hifi {
+                p.rect_filled(r, CornerRadius::same(6), th.raised);
+                p.rect_stroke(r, CornerRadius::same(6), Stroke::new(1.0, th.line), StrokeKind::Inside);
+            } else {
+                p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, th.frame), StrokeKind::Inside);
+            }
             p.galley(r.min + Vec2::new(11.0, 5.0), g, th.legend);
         }
-        slanted_text(
-            cx.ui,
-            cx.at(57.0, 74.0),
-            "DRONE BOX",
-            font(F_LOGO, 26.0),
-            th.legend,
-            2.5,
-            12.0,
-        );
-        text(
-            cx.ui.painter(),
-            cx.at(56.0, 107.0),
-            Align2::LEFT_TOP,
-            &format!("DB-6 · SIX OSCILLATOR DRONE SYNTHESIZER · V{VERSION}"),
-            font(F_LEGEND, 10.0),
-            th.legend_dim,
-            2.4,
-        );
+        match th.style.logo {
+            LogoShape::Model => {
+                let r = widgets::logo(cx.ui, cx.at(57.0, 74.0), "DB-6", 26.0, &th);
+                text(
+                    cx.ui.painter(),
+                    Pos2::new(r.right() + 12.0, r.bottom() - 5.0),
+                    Align2::LEFT_BOTTOM,
+                    "DIGITAL DRONE SYNTHESIZER",
+                    font(F_HANKEN_SEMI, 11.0),
+                    th.legend_dim,
+                    2.0,
+                );
+            }
+            _ => {
+                widgets::logo(cx.ui, cx.at(57.0, 74.0), "Drone Box", 26.0, &th);
+            }
+        }
+        let model = format!("DB-6 · Six oscillator drone synthesizer · v{VERSION}");
+        if th.style.upper {
+            text(
+                cx.ui.painter(),
+                cx.at(56.0, 107.0),
+                Align2::LEFT_TOP,
+                &model.to_uppercase(),
+                font(F_LEGEND, 10.0),
+                th.legend_dim,
+                2.4,
+            );
+        } else {
+            text(
+                cx.ui.painter(),
+                cx.at(56.0, 107.0),
+                Align2::LEFT_TOP,
+                &model,
+                font(F_HANKEN, 11.0),
+                th.legend_dim,
+                0.3,
+            );
+        }
+        if th.style.jacks {
+            // The Patchbay look's patch bay, with a cable across.
+            widgets::jacks(
+                cx.ui.painter(),
+                Rect::from_min_size(cx.at(352.0, 50.0), Vec2::new(116.0, 28.0)),
+                4,
+                &th,
+            );
+        }
 
         // LED display: patch and play state; the last control touched
         let state = if self.playing {
@@ -747,15 +735,35 @@ impl DroneApp {
             &fmt_pct,
         );
 
-        // Panel, Knobs, Audio
-        // Panel theme: a red-display menu, since there are more themes than keys would fit.
-        cx.group_label(1486.0, 47.0, "Panel");
-        let names: Vec<String> = PanelKind::ALL.iter().map(|k| k.name().to_string()).collect();
-        let cur = PanelKind::ALL.iter().position(|k| *k == self.s.panel).unwrap_or(0);
-        let rect = Rect::from_min_size(cx.at(1442.0, 74.0), Vec2::new(90.0, 26.0));
+        // Look and colours, Knobs, View, Audio
+        // The look and its colours: display menus, since there are more of them than keys would fit.
+        cx.group_label(1486.0, 36.0, "Look · Colours");
+        let names: Vec<String> = Look::ALL.iter().map(|k| k.name().to_string()).collect();
+        let cur = Look::ALL.iter().position(|k| *k == self.s.look).unwrap_or(0);
+        let rect = Rect::from_min_size(cx.at(1434.0, 52.0), Vec2::new(104.0, 22.0));
+        if let Some(i) = lcd_combo(cx.ui, rect, "look", &names, cur, &th) {
+            // A new look comes in its own colours; a colour theme can go on it afterwards.
+            self.s.look = Look::ALL[i];
+            self.s.own_colours = true;
+            self.touch(&format!("Look {}", self.s.look.name()), self.s.look.blurb());
+        }
+        let mut names = vec!["Look's own".to_string()];
+        names.extend(PanelKind::ALL.iter().map(|k| k.name().to_string()));
+        let cur = if self.s.own_colours {
+            0
+        } else {
+            1 + PanelKind::ALL.iter().position(|k| *k == self.s.panel).unwrap_or(0)
+        };
+        let rect = Rect::from_min_size(cx.at(1434.0, 80.0), Vec2::new(104.0, 22.0));
         if let Some(i) = lcd_combo(cx.ui, rect, "panel-theme", &names, cur, &th) {
-            self.s.panel = PanelKind::ALL[i];
-            self.touch(&format!("Panel {}", self.s.panel.name()), self.s.panel.blurb());
+            if i == 0 {
+                self.s.own_colours = true;
+                self.touch("Colours", "Look's own");
+            } else {
+                self.s.own_colours = false;
+                self.s.panel = PanelKind::ALL[i - 1];
+                self.touch(&format!("Colours {}", self.s.panel.name()), self.s.panel.blurb());
+            }
         }
         cx.group_label(1580.0, 47.0, "Knobs");
         if cx.key(
@@ -803,17 +811,21 @@ impl DroneApp {
             }
         }
 
-        // Play / Stop
+        // Play / Stop: a key, or a switch in the hi-fi looks.
         let rect = Rect::from_min_size(cx.at(1796.0, 63.0), Vec2::new(68.0, 29.0));
-        let resp = widgets::key(
-            cx.ui,
-            rect,
-            egui::Id::new("play"),
-            cx.th.keys.red,
-            Some(self.playing),
-            "",
-            &th,
-        );
+        let resp = if th.look.hifi() {
+            widgets::switch(cx.ui, rect, egui::Id::new("play"), self.playing, &th)
+        } else {
+            widgets::key(
+                cx.ui,
+                rect,
+                egui::Id::new("play"),
+                cx.th.keys.red,
+                Some(self.playing),
+                "",
+                &th,
+            )
+        };
         cx.legend(1830.0, 98.0, "Play / Stop");
         if resp.clicked() {
             self.toggle_play();
@@ -838,14 +850,19 @@ impl DroneApp {
                 self.patch.oscs[i].on
             };
             let title = if audible { cx.th.legend } else { cx.th.legend_dim };
+            let (name, face, spacing) = if cx.th.look.hifi() {
+                (format!("Osc {}", i + 1), font(F_HANKEN_BOLD, 18.0), 0.0)
+            } else {
+                (format!("OSC {}", i + 1), font(F_LOGO, 16.0), 1.0)
+            };
             text(
                 cx.ui.painter(),
                 cx.at(x0 + 8.0, 220.0),
                 Align2::LEFT_CENTER,
-                &format!("OSC {}", i + 1),
-                font(F_LOGO, 16.0),
+                &name,
+                face,
                 title,
-                1.0,
+                spacing,
             );
             let n = i + 1;
             if cx.key(
@@ -1422,6 +1439,24 @@ impl DroneApp {
     fn performance(&mut self, cx: &mut Cx, lay: &Layout, contacts: &[Contact]) {
         // Tabs on the block's top edge, right to left: Keys, Expression, Controls (show or hide; at least
         // one of the plates and the Keys stays shown), then a Window tab for the first section below.
+        let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
+        let mut cmds = Vec::new();
+        let mut lcd_msg = None;
+        let t = now();
+        let mut sink = Sink {
+            cmds: &mut cmds,
+            voices,
+            now: t,
+            lcd: &mut lcd_msg,
+        };
+        if let Some(ey) = lay.expr {
+            self.perf
+                .draw_expr(cx, ey, &mut self.patch, &self.loaded, self.solo, t, sink.cmds);
+        }
+        if let Some(ky) = lay.keys {
+            self.perf.draw_keys(cx, ky, &mut self.patch, &self.loaded, &mut sink);
+        }
+        // The tabs go on after the sections, so a look that fills its sections doesn't cover them.
         let y = lay.perf;
         let mut x = 1854.0;
         let tabs = [("Keys", 2), ("Expression", 1), ("Controls", 0)];
@@ -1459,23 +1494,6 @@ impl DroneApp {
                 }
                 cx.touch_lcd(which.title(), "In its own window");
             }
-        }
-        let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
-        let mut cmds = Vec::new();
-        let mut lcd_msg = None;
-        let t = now();
-        let mut sink = Sink {
-            cmds: &mut cmds,
-            voices,
-            now: t,
-            lcd: &mut lcd_msg,
-        };
-        if let Some(ey) = lay.expr {
-            self.perf
-                .draw_expr(cx, ey, &mut self.patch, &self.loaded, self.solo, t, sink.cmds);
-        }
-        if let Some(ky) = lay.keys {
-            self.perf.draw_keys(cx, ky, &mut self.patch, &self.loaded, &mut sink);
         }
         let show = (lay.expr.is_some(), lay.keys.is_some());
         self.perf

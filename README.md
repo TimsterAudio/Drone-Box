@@ -36,7 +36,8 @@ On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-
 - **Monitor:** scope, spectrum and output meters.
 - **Patches:** the factory patches, Random, Save and Delete your own, and Export / Import as `.dronebox.json`. These are the same files as the browser version's, so your exported patches move across, sequences included (the native app doesn't play sequences yet). Drop a patch file on the window to load it.
 - **Audio setup** (top strip, Audio › Setup): audio system (WASAPI on Windows; ALSA on Linux), output device, sample rate and buffer size.
-- **Thirteen panel themes**, each with its own displays and LEDs (red LED, amber, fluorescent, blue LED or LCD): Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt and Mint. They and the **Colour or Pointer** knobs are remembered between runs, along with the patch on the panel.
+- **Nine looks** that change the hardware, not just the colours: knobs, keys or switches, faders, how sections are framed, the logo and the displays. Panel (the original), Blue Line, Walnut, Rocker, Patchbay, Mocha, Prism, and the TAW hi-fi look as TAW Linen and TAW Graphite.
+- **Fifteen colour themes**, each with its own displays and LEDs (red LED, amber, fluorescent, blue LED, LCD or paper), to put on any look, or keep the look's own colours: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt, Mint, Linen and Graphite. The look, the colours and the **Colour or Pointer** knobs are remembered between runs, along with the patch on the panel.
 
 ### Playing it
 

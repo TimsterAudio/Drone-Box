@@ -37,15 +37,27 @@ impl Cx<'_> {
 
     /// A small legend above a group of keys.
     pub fn group_label(&self, x: f32, y: f32, s: &str) {
-        widgets::text(
-            self.ui.painter(),
-            self.at(x, y),
-            Align2::CENTER_TOP,
-            &s.to_uppercase(),
-            font(F_LEGEND, 10.0),
-            self.th.legend_dim,
-            1.6,
-        );
+        if self.th.style.upper {
+            widgets::text(
+                self.ui.painter(),
+                self.at(x, y),
+                Align2::CENTER_TOP,
+                &s.to_uppercase(),
+                font(F_LEGEND, 10.0),
+                self.th.legend_dim,
+                1.6,
+            );
+        } else {
+            widgets::styled(
+                self.ui.painter(),
+                self.at(x, y),
+                Align2::CENTER_TOP,
+                s,
+                11.0,
+                self.th.legend_dim,
+                &self.th,
+            );
+        }
     }
 
     pub fn readout(&self, x: f32, y: f32, s: &str, min_w: f32) {
@@ -53,13 +65,32 @@ impl Cx<'_> {
     }
 
     pub fn section(&self, x: f32, y: f32, w: f32, h: f32, title: &str) {
-        widgets::section(
+        // In looks that colour their sections: oscillators and sources, modulation, then tone and space.
+        let tint = match title {
+            "Oscillators" | "Noise" | "Swell" | "Keys" => 0,
+            "Monitor" | "Delay" | "Expression" => 1,
+            t if t.starts_with("LFO") => 1,
+            _ => 2,
+        };
+        widgets::section_n(
             self.ui.painter(),
             Rect::from_min_size(self.at(x, y), Vec2::new(w, h)),
             title,
             &self.th,
             false,
+            tint,
         );
+    }
+
+    /// How far a knob's legend sits below its usual place: numbered knobs print their scale there.
+    fn knob_drop(&self, spec: &Spec, r: f32) -> f32 {
+        let positions = (spec.max - spec.min) / spec.step.max(1e-6);
+        let stepped = !spec.log && spec.step > 0.0 && positions <= 12.0;
+        if self.th.style.knob == KnobShape::Numbered && !stepped && r >= 20.0 {
+            4.0
+        } else {
+            0.0
+        }
     }
 
     fn report(&mut self, name: &str, value: String, changed: bool) {
@@ -94,8 +125,9 @@ impl Cx<'_> {
         if changed || resp.dragged() || resp.gained_focus() {
             self.report(name, fmt(*v), changed);
         }
-        self.legend(x, y + r + 12.0, label);
-        self.readout(x, y + r + 26.0, &fmt(*v), 2.0 * r + 14.0);
+        let drop = self.knob_drop(&spec, r);
+        self.legend(x, y + r + 12.0 + drop, label);
+        self.readout(x, y + r + 26.0 + drop, &fmt(*v), 2.0 * r + 14.0);
         changed
     }
 
@@ -186,6 +218,25 @@ impl Cx<'_> {
         idx: &mut usize,
     ) -> bool {
         let mut changed = false;
+        if self.th.look.hifi() {
+            // The hi-fi looks choose with a segmented control across the row.
+            let (first, last) = (xs[0], xs[xs.len() - 1]);
+            let gap = if xs.len() > 1 {
+                (last - first) / (xs.len() - 1) as f32 - w
+            } else {
+                0.0
+            };
+            let rect = Rect::from_min_max(
+                self.at(first - w / 2.0 - gap.min(8.0) / 2.0, y - 8.0),
+                self.at(last + w / 2.0 + gap.min(8.0) / 2.0, y + 16.0),
+            );
+            if let Some(i) = widgets::segmented(self.ui, rect, Id::new(("seg", name)), labels, *idx, &self.th) {
+                *idx = i;
+                self.report(name, labels[i].to_string(), true);
+                return true;
+            }
+            return false;
+        }
         for (i, (&x, &label)) in xs.iter().zip(labels).enumerate() {
             if self.key(x, y, w, colour, Some(i == *idx), label, &format!("{name}/{i}")) && i != *idx {
                 *idx = i;

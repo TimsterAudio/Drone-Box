@@ -1,6 +1,6 @@
-# Publishes a GitHub release when a new version reaches main.
+# Publishes a GitHub release of the browser version when a new version of it reaches main.
 #
-# On a push to main: reads VERSION from drone-box.html. If there's no tag vX.Y.Z yet, it builds the
+# On a push to main: reads VERSION from browser/drone-box.html. If there's no tag vX.Y.Z yet, it builds the
 # release zip (as TESTING.md describes), tags the commit and creates the release, with the notes taken
 # from that version's section in CHANGELOG.md.
 #
@@ -10,7 +10,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: [drone-box.html]
+    paths: [browser/drone-box.html]
   workflow_dispatch:
     inputs:
       commit:
@@ -36,7 +36,8 @@ jobs:
       - name: Read the version
         id: v
         run: |
-          v=$(grep -oP "const VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" drone-box.html)
+          f=drone-box.html; [ -f browser/drone-box.html ] && f=browser/drone-box.html   # browser/ since 0.6
+          v=$(grep -oP "const VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" "$f")
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
@@ -48,10 +49,14 @@ jobs:
         run: |
           d="Drone-Box-v${{ steps.v.outputs.version }}"
           mkdir -p "dist/$d"
+          src=.; [ -d browser ] && src=browser
+          cp CHANGELOG.md "dist/$d/"
+          cd "$src"
           for f in drone-box.html "Drone Box User Guide.html" "Launch on Mac.command" "Launch on Windows.bat" \
-                   "Launch on Linux.sh" README.md CHANGELOG.md TESTING.md testing; do
-            [ -e "$f" ] && cp -r "$f" "dist/$d/"
+                   "Launch on Linux.sh" README.md TESTING.md testing; do
+            [ -e "$f" ] && cp -r "$f" "$GITHUB_WORKSPACE/dist/$d/"
           done
+          cd "$GITHUB_WORKSPACE"
           chmod +x "dist/$d/Launch on Mac.command" "dist/$d/Launch on Linux.sh" 2>/dev/null || true
           (cd dist && zip -qr "$d.zip" "$d")
           ls -l dist

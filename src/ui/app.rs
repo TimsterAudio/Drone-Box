@@ -1,0 +1,1347 @@
+//! The Drone Box panel: the browser version's Panel view, control for control, at its 1920 × 900
+//! design size, scaled as a whole to fit the window.
+//!
+//! The panel owns the patch. Each frame it draws the controls (which change the patch), then sends the
+//! engine whatever changed. It never touches the engine's insides (see `audio`).
+
+use super::controls::*;
+use super::monitor::Monitor;
+use super::theme::*;
+use super::widgets::{self, lcd, lcd_combo, meter, slanted_text, stripe, text};
+use crate::audio::{self, Cmd, Running};
+use drone_core::dsp::convolver::Convolver;
+use drone_core::dsp::rng::Rng;
+use drone_core::patch::{
+    self, index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NOTE_NAMES, NUM_OSC, RATIOS, WAVES,
+};
+use drone_core::Params;
+use egui::text::{LayoutJob, TextFormat};
+use egui::{Align2, Color32, CornerRadius, Key, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::mpsc;
+
+pub const DESIGN: Vec2 = Vec2::new(1920.0, 900.0);
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+const STORAGE_KEY: &str = "drone-box";
+
+/// What's remembered between runs.
+#[derive(Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Saved {
+    pub panel: PanelKind,
+    pub knobs: KnobStyle,
+    pub audio: audio::Request,
+    /// The patch on the panel, as patch JSON.
+    pub current: Option<String>,
+    /// Your saved patches: name → patch JSON.
+    pub patches: BTreeMap<String, String>,
+    /// The preset menu's selection: "f:Name" (factory), "u:Name" (yours) or "".
+    pub selected: String,
+}
+
+enum Modal {
+    SaveAs(String),
+    Delete(String),
+}
+
+pub struct DroneApp {
+    s: Saved,
+    patch: Patch,
+    /// The patch as last loaded: double-click resets a control to its value here.
+    loaded: Patch,
+    factory: Vec<Patch>,
+    solo: u8,
+    playing: bool,
+    audio: Option<Running>,
+    audio_error: Option<String>,
+    sent: Option<Params>,
+    reverb_built: f64,
+    reverb_due: Option<f64>,
+    reverb_rx: mpsc::Receiver<Box<Convolver>>,
+    reverb_tx: mpsc::Sender<Box<Convolver>>,
+    touched: Option<(String, String, f64)>,
+    notice: Option<(String, f64)>,
+    monitor: Monitor,
+    modal: Option<Modal>,
+    show_audio: bool,
+    backends: Vec<String>,
+    devices: Vec<audio::DeviceInfo>,
+    rng: Rng,
+}
+
+fn now() -> f64 {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0)
+}
+
+impl DroneApp {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        install_fonts(&cc.egui_ctx);
+        let s: Saved = cc
+            .storage
+            .and_then(|st| eframe::get_value(st, STORAGE_KEY))
+            .unwrap_or_default();
+        let factory = patch::factory();
+        let patch = s
+            .current
+            .as_deref()
+            .and_then(|j| Patch::from_json(j).ok())
+            .unwrap_or_else(|| factory[0].clone());
+        let (reverb_tx, reverb_rx) = mpsc::channel();
+        let mut app = DroneApp {
+            loaded: patch.clone(),
+            patch,
+            factory,
+            solo: 0,
+            playing: false,
+            audio: None,
+            audio_error: None,
+            sent: None,
+            reverb_built: 0.0,
+            reverb_due: None,
+            reverb_rx,
+            reverb_tx,
+            touched: None,
+            notice: None,
+            monitor: Monitor::default(),
+            modal: None,
+            show_audio: false,
+            backends: audio::backends(),
+            devices: Vec::new(),
+            rng: Rng::new(now().to_bits()),
+            s,
+        };
+        let root = format!(
+            "Root {}{}",
+            NOTE_NAMES[app.patch.root.note as usize % 12],
+            app.patch.root.octave
+        );
+        app.touch(&root, &fmt_hz(app.patch.root_hz()));
+        if let Some(path) = std::env::args_os().nth(1) {
+            app.import_file(std::path::Path::new(&path));
+        }
+        app.start_audio();
+        app
+    }
+
+    fn touch(&mut self, name: &str, value: &str) {
+        self.touched = Some((name.to_string(), value.to_string(), now()));
+    }
+
+    fn notify(&mut self, msg: impl Into<String>) {
+        self.notice = Some((msg.into(), now()));
+    }
+
+    // ------------------------------------------------------------ audio
+
+    fn start_audio(&mut self) {
+        self.audio = None;
+        let params = Params::from_patch(&self.patch);
+        match audio::start(&self.s.audio, params, self.patch.reverb.decay) {
+            Ok(mut r) => {
+                r.send(Cmd::Solo(self.solo));
+                if self.playing {
+                    r.send(Cmd::Play);
+                }
+                self.sent = Some(params);
+                self.reverb_built = self.patch.reverb.decay;
+                self.audio = Some(r);
+                self.audio_error = None;
+            }
+            Err(e) => self.audio_error = Some(e),
+        }
+    }
+
+    fn send(&mut self, c: Cmd) {
+        if let Some(a) = self.audio.as_mut() {
+            a.send(c);
+        }
+    }
+
+    fn toggle_play(&mut self) {
+        self.playing = !self.playing;
+        let c = if self.playing { Cmd::Play } else { Cmd::Stop };
+        self.send(c);
+        if self.audio.is_none() && self.playing {
+            self.notify("No audio output: open Audio > Setup to choose one.");
+        }
+    }
+
+    /// Send the engine what changed, and rebuild the reverb when its decay has settled.
+    fn sync_engine(&mut self) {
+        let p = Params::from_patch(&self.patch);
+        if self.sent != Some(p) {
+            self.sent = Some(p);
+            self.send(Cmd::Params(p, false));
+        }
+        let decay = self.patch.reverb.decay;
+        let t = now();
+        if decay != self.reverb_built {
+            match self.reverb_due {
+                Some(due) if t >= due => {
+                    self.reverb_due = None;
+                    self.reverb_built = decay;
+                    if let Some(a) = &self.audio {
+                        let (rate, tx, seed) = (a.rate, self.reverb_tx.clone(), (self.rng.unit() * 1e15) as u64);
+                        std::thread::spawn(move || {
+                            let _ = tx.send(audio::build_reverb(decay, rate, seed));
+                        });
+                    }
+                }
+                None => self.reverb_due = Some(t + 0.2),
+                _ => {}
+            }
+        }
+        while let Ok(r) = self.reverb_rx.try_recv() {
+            self.send(Cmd::Reverb(r));
+        }
+        if let Some(a) = self.audio.as_mut() {
+            a.collect_garbage();
+        }
+    }
+
+    // ------------------------------------------------------------ patches
+
+    fn load_patch(&mut self, p: Patch, selected: String) {
+        self.patch = p.clone();
+        self.loaded = p;
+        self.s.selected = selected;
+        self.solo = 0; // Solo isn't saved, and clears when a patch loads
+        let params = Params::from_patch(&self.patch);
+        self.sent = Some(params);
+        self.send(Cmd::Solo(0));
+        self.send(Cmd::Params(params, true));
+        let name = self.patch.name.clone();
+        self.touch("Patch", &name);
+    }
+
+    fn preset_items(&self) -> (Vec<String>, Vec<String>) {
+        let mut ids = Vec::new();
+        let mut items = Vec::new();
+        for p in &self.factory {
+            ids.push(format!("f:{}", p.name));
+            items.push(p.name.clone());
+        }
+        for name in self.s.patches.keys() {
+            ids.push(format!("u:{name}"));
+            items.push(format!("★ {name}"));
+        }
+        (items, ids)
+    }
+
+    fn pick_preset(&mut self, id: &str) {
+        if let Some(name) = id.strip_prefix("f:") {
+            if let Some(p) = self.factory.iter().find(|p| p.name == name).cloned() {
+                self.load_patch(p, id.to_string());
+            }
+        } else if let Some(name) = id.strip_prefix("u:") {
+            if let Some(p) = self.s.patches.get(name).and_then(|j| Patch::from_json(j).ok()) {
+                self.load_patch(p, id.to_string());
+            }
+        }
+    }
+
+    fn export(&mut self) {
+        let file = self
+            .patch
+            .name
+            .chars()
+            .filter(|c| c.is_alphanumeric() || " -_".contains(*c))
+            .collect::<String>();
+        let file = file.split_whitespace().collect::<Vec<_>>().join("-");
+        let file = if file.is_empty() { "patch".to_string() } else { file };
+        if let Some(path) = rfd::FileDialog::new()
+            .set_file_name(format!("{file}.dronebox.json"))
+            .add_filter("Drone Box patch", &["json"])
+            .save_file()
+        {
+            match std::fs::write(&path, self.patch.to_json()) {
+                Ok(()) => self.notify(format!("Exported {}", path.display())),
+                Err(e) => self.notify(format!("Couldn't export: {e}")),
+            }
+        }
+    }
+
+    fn import(&mut self) {
+        if let Some(path) = rfd::FileDialog::new()
+            .add_filter("Drone Box patch", &["json"])
+            .pick_file()
+        {
+            self.import_file(&path);
+        }
+    }
+
+    fn import_file(&mut self, path: &std::path::Path) {
+        match std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Patch::from_json(&t))
+        {
+            Ok(p) => self.load_patch(p, String::new()),
+            Err(e) => self.notify(e),
+        }
+    }
+
+    fn random(&mut self) {
+        let mut rng = self.rng;
+        let p = patch::random(&self.patch, || rng.unit());
+        self.rng = rng;
+        self.load_patch(p, String::new());
+    }
+
+    // ------------------------------------------------------------ frame
+
+    fn fit_to_window(&self, ui: &Ui) {
+        // Lay out at the design size and scale the whole panel to fit.
+        let ctx = ui.ctx();
+        let zoom = ctx.zoom_factor();
+        let screen = ctx.content_rect().size() * zoom;
+        let want = (screen.x / DESIGN.x).min(screen.y / DESIGN.y).clamp(0.3, 4.0);
+        if (want - zoom).abs() > 0.002 {
+            ctx.set_zoom_factor(want);
+            ctx.request_repaint();
+        }
+    }
+}
+
+impl eframe::App for DroneApp {
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.fit_to_window(ui);
+        let th = Theme::new(self.s.panel, self.s.knobs);
+        set_visuals(ui.ctx(), &th);
+        let dt = ui.input(|i| i.stable_dt).min(0.1);
+
+        if let Some(a) = self.audio.as_mut() {
+            self.monitor.feed(&mut a.scope);
+            let peaks = a.shared.take_peaks();
+            self.monitor.meters(peaks, dt);
+        } else {
+            self.monitor.meters([0.0; 2], dt);
+        }
+        self.monitor.analyse();
+        // Animate the Monitor while there's sound; otherwise redraw only now and then (and on input).
+        let sounding = self.playing
+            || self
+                .audio
+                .as_ref()
+                .is_some_and(|a| a.shared.sounding.load(std::sync::atomic::Ordering::Relaxed));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(if sounding { 16 } else { 250 }));
+
+        // Space plays and stops (except while typing a name).
+        if self.modal.is_none() && !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.key_pressed(Key::Space)) {
+            self.toggle_play();
+        }
+        let dropped = ui.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf()));
+        if let Some(path) = dropped {
+            self.import_file(&path);
+        }
+
+        let screen = ui.max_rect();
+        ui.painter().rect_filled(screen, 0, th.page);
+        let origin = (screen.center() - DESIGN / 2.0).max(screen.min);
+        let o = origin.to_vec2();
+        draw_panel_bg(ui.painter(), Rect::from_min_size(origin, DESIGN), &th);
+
+        let mut touch = None;
+        {
+            let mut cx = Cx {
+                ui,
+                th,
+                o,
+                touch: &mut touch,
+            };
+            self.header(&mut cx);
+            stripe(
+                cx.ui.painter(),
+                Rect::from_min_size(cx.at(33.0, 147.0), Vec2::new(1854.0, 6.0)),
+            );
+            self.oscillators(&mut cx);
+            self.monitor_section(&mut cx);
+            self.root_section(&mut cx);
+            self.noise_section(&mut cx);
+            self.lfo_section(&mut cx, 0, 55.0);
+            self.lfo_section(&mut cx, 1, 420.0);
+            self.filter_section(&mut cx);
+            self.swell_section(&mut cx);
+            self.delay_section(&mut cx);
+            self.reverb_section(&mut cx);
+            self.footer(&mut cx);
+        }
+        if let Some(t) = touch {
+            self.touch(&t.name, &t.value);
+        }
+        self.windows(ui.ctx());
+        self.sync_engine();
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.s.current = Some(self.patch.to_json());
+        eframe::set_value(storage, STORAGE_KEY, &self.s);
+    }
+
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        Theme::new(self.s.panel, self.s.knobs).page.to_normalized_gamma_f32()
+    }
+}
+
+pub(crate) fn set_visuals(ctx: &egui::Context, th: &Theme) {
+    let mut v = egui::Visuals::dark();
+    v.window_fill = Color32::from_rgb(0x1f, 0x1f, 0x1f);
+    v.panel_fill = th.panel;
+    v.extreme_bg_color = LCD_BG;
+    v.selection.bg_fill = LCD_DIM;
+    v.selection.stroke = Stroke::new(1.0, LCD_INK);
+    v.override_text_color = Some(Color32::from_rgb(0xec, 0xe8, 0xdd));
+    v.window_stroke = Stroke::new(1.0, Color32::from_rgba_unmultiplied(0xec, 0xe8, 0xdd, 60));
+    v.widgets.hovered.weak_bg_fill = LCD_DIM;
+    if ctx.global_style().visuals != v {
+        ctx.set_visuals(v);
+    }
+}
+
+pub(crate) fn draw_panel_bg(p: &egui::Painter, rect: Rect, th: &Theme) {
+    p.rect_filled(rect, 0, th.panel);
+    if th.silver {
+        // Faint brushed texture.
+        let mut x = rect.left();
+        while x < rect.right() {
+            p.line_segment(
+                [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                Stroke::new(1.0, Color32::from_white_alpha(14)),
+            );
+            x += 3.0;
+        }
+    } else {
+        p.rect_filled(
+            Rect::from_min_size(rect.min, Vec2::new(rect.width(), 2.0)),
+            0,
+            Color32::from_white_alpha(8),
+        );
+    }
+}
+
+/// The LFO wave keys' icons.
+fn wave_icon(p: &egui::Painter, c: Pos2, shape: usize, col: Color32) {
+    let (w, h) = (20.0, 8.0);
+    let at = |x: f32, y: f32| Pos2::new(c.x - w / 2.0 + x * w, c.y + h / 2.0 - y * h);
+    let pts: Vec<Pos2> = match shape {
+        0 => (0..=24)
+            .map(|i| {
+                let t = i as f32 / 24.0;
+                at(t, 0.5 + 0.5 * (t * 2.0 * std::f32::consts::TAU).sin())
+            })
+            .collect(),
+        1 => vec![at(0.0, 0.0), at(0.25, 1.0), at(0.5, 0.0), at(0.75, 1.0), at(1.0, 0.0)],
+        2 => vec![
+            at(0.0, 0.0),
+            at(0.0, 1.0),
+            at(0.25, 1.0),
+            at(0.25, 0.0),
+            at(0.5, 0.0),
+            at(0.5, 1.0),
+            at(0.75, 1.0),
+            at(0.75, 0.0),
+            at(1.0, 0.0),
+        ],
+        _ => vec![at(0.0, 0.0), at(0.5, 1.0), at(0.5, 0.0), at(1.0, 1.0), at(1.0, 0.0)],
+    };
+    p.add(egui::Shape::line(pts, Stroke::new(1.5, col)));
+}
+
+impl DroneApp {
+    fn header(&mut self, cx: &mut Cx) {
+        let th = cx.th;
+        // Maker badge, logo and model line
+        {
+            let p = cx.ui.painter();
+            let mut job = LayoutJob::default();
+            job.append(
+                "Timster's Audio Works · ",
+                0.0,
+                TextFormat {
+                    font_id: font(F_MAKER, 13.0),
+                    color: th.legend_dim,
+                    ..Default::default()
+                },
+            );
+            job.append(
+                "Drone Box",
+                0.0,
+                TextFormat {
+                    font_id: font(F_MAKER_BOLD, 13.0),
+                    color: th.legend,
+                    ..Default::default()
+                },
+            );
+            let g = p.layout_job(job);
+            let r = Rect::from_min_size(cx.at(55.0, 40.0), g.size() + Vec2::new(22.0, 10.0));
+            p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, th.frame), StrokeKind::Inside);
+            p.galley(r.min + Vec2::new(11.0, 5.0), g, th.legend);
+        }
+        slanted_text(
+            cx.ui,
+            cx.at(57.0, 74.0),
+            "DRONE BOX",
+            font(F_LOGO, 26.0),
+            th.legend,
+            2.5,
+            12.0,
+        );
+        text(
+            cx.ui.painter(),
+            cx.at(56.0, 107.0),
+            Align2::LEFT_TOP,
+            &format!("DB-6 · SIX OSCILLATOR DRONE SYNTHESIZER · V{VERSION}"),
+            font(F_LEGEND, 10.0),
+            th.legend_dim,
+            2.4,
+        );
+
+        // LED display: patch and play state; the last control touched
+        let state = if self.playing {
+            "PLAY"
+        } else if self
+            .audio
+            .as_ref()
+            .is_some_and(|a| a.shared.sounding.load(std::sync::atomic::Ordering::Relaxed))
+        {
+            "FADING"
+        } else {
+            "STOP"
+        };
+        let line2 = match &self.touched {
+            Some((n, v, _)) => (n.clone(), v.clone()),
+            None => (String::new(), String::new()),
+        };
+        lcd(
+            cx.ui.painter(),
+            Rect::from_min_size(cx.at(489.0, 53.0), Vec2::new(300.0, 54.0)),
+            &[(self.patch.name.clone(), state.into()), line2],
+        );
+
+        // Patches
+        let (items, ids) = self.preset_items();
+        let sel = ids.iter().position(|i| *i == self.s.selected).unwrap_or(usize::MAX);
+        let mut shown = items.clone();
+        let sel_idx = if sel == usize::MAX {
+            shown.push(self.patch.name.clone());
+            shown.len() - 1
+        } else {
+            sel
+        };
+        if let Some(i) = lcd_combo(
+            cx.ui,
+            Rect::from_min_size(cx.at(809.0, 41.0), Vec2::new(306.0, 30.0)),
+            "presets",
+            &shown,
+            sel_idx,
+        ) {
+            if let Some(id) = ids.get(i).cloned() {
+                self.pick_preset(&id);
+            }
+        }
+        let keys = [
+            (833.0, "Save", K_CREAM),
+            (896.0, "Delete", K_GREY),
+            (959.0, "Random", K_YELLOW),
+            (1022.0, "Export", K_CREAM),
+            (1085.0, "Import", K_CREAM),
+        ];
+        for (x, label, colour) in keys {
+            if cx.key(x, 94.0, 52.0, colour, None, label, label) {
+                match label {
+                    "Save" => self.modal = Some(Modal::SaveAs(self.patch.name.clone())),
+                    "Delete" => match self.s.selected.strip_prefix("u:") {
+                        Some(n) => self.modal = Some(Modal::Delete(n.to_string())),
+                        None => self.notify("Only your own saved patches can be deleted."),
+                    },
+                    "Random" => self.random(),
+                    "Export" => self.export(),
+                    _ => self.import(),
+                }
+            }
+        }
+
+        // Output meter and volume
+        meter(
+            cx.ui.painter(),
+            Rect::from_min_size(cx.at(1130.0, 52.0), Vec2::new(203.0, 36.0)),
+            self.monitor.peaks_db,
+        );
+        cx.legend(1231.0, 98.0, "Output L / R");
+        let v = self.loaded.master.volume;
+        cx.knob(
+            1389.0,
+            62.0,
+            LG,
+            "Volume",
+            "Volume",
+            &mut self.patch.master.volume,
+            lin(0.0, 1.0, v, 0.0),
+            None,
+            &fmt_pct,
+        );
+
+        // Panel, Knobs, Audio
+        cx.group_label(1486.0, 47.0, "Panel");
+        if cx.key(
+            1464.0,
+            88.0,
+            36.0,
+            K_GREY,
+            Some(self.s.panel == PanelKind::Black),
+            "Black",
+            "black",
+        ) {
+            self.s.panel = PanelKind::Black;
+        }
+        if cx.key(
+            1508.0,
+            88.0,
+            36.0,
+            K_GREY,
+            Some(self.s.panel == PanelKind::Silver),
+            "Silver",
+            "silver",
+        ) {
+            self.s.panel = PanelKind::Silver;
+        }
+        cx.group_label(1583.0, 47.0, "Knobs");
+        if cx.key(
+            1557.0,
+            88.0,
+            36.0,
+            K_GREY,
+            Some(self.s.knobs == KnobStyle::Colour),
+            "Colour",
+            "colour",
+        ) {
+            self.s.knobs = KnobStyle::Colour;
+        }
+        if cx.key(
+            1608.0,
+            88.0,
+            36.0,
+            K_GREY,
+            Some(self.s.knobs == KnobStyle::Pointer),
+            "Pointer",
+            "pointer",
+        ) {
+            self.s.knobs = KnobStyle::Pointer;
+        }
+        cx.group_label(1706.0, 47.0, "Audio");
+        if cx.key(
+            1706.0,
+            88.0,
+            44.0,
+            K_GREY,
+            Some(self.show_audio),
+            "Setup",
+            "audio-setup",
+        ) {
+            self.show_audio = !self.show_audio;
+            if self.show_audio {
+                self.devices = audio::outputs(self.s.audio.backend.as_deref());
+            }
+        }
+
+        // Play / Stop
+        let rect = Rect::from_min_size(cx.at(1796.0, 63.0), Vec2::new(68.0, 29.0));
+        let resp = widgets::key(cx.ui, rect, egui::Id::new("play"), K_RED, Some(self.playing), "", &th);
+        cx.legend(1830.0, 98.0, "Play / Stop");
+        if resp.clicked() {
+            self.toggle_play();
+        }
+    }
+
+    fn oscillators(&mut self, cx: &mut Cx) {
+        cx.section(55.0, 176.0, 1179.0, 460.0, "Oscillators");
+        let pitch = Some(FAM_PITCH);
+        let tone = Some(FAM_TONE);
+        for i in 0..NUM_OSC {
+            let x0 = 99.0 + i as f32 * 181.8; // the strip's left edge
+            if i > 0 {
+                let x = x0;
+                cx.ui
+                    .painter()
+                    .line_segment([cx.at(x, 200.0), cx.at(x, 620.0)], Stroke::new(1.0, cx.th.frame));
+            }
+            let audible = if self.solo != 0 {
+                self.solo & (1 << i) != 0
+            } else {
+                self.patch.oscs[i].on
+            };
+            let title = if audible { cx.th.legend } else { cx.th.legend_dim };
+            text(
+                cx.ui.painter(),
+                cx.at(x0 + 8.0, 220.0),
+                Align2::LEFT_CENTER,
+                &format!("OSC {}", i + 1),
+                font(F_LOGO, 16.0),
+                title,
+                1.0,
+            );
+            let n = i + 1;
+            if cx.key(
+                x0 + 120.0,
+                218.0,
+                30.0,
+                K_ORANGE,
+                Some(!self.patch.oscs[i].on),
+                "Mute",
+                &format!("mute{i}"),
+            ) {
+                self.patch.oscs[i].on = !self.patch.oscs[i].on;
+                let on = self.patch.oscs[i].on;
+                self.touch(&format!("Osc {n} mute"), if on { "OFF" } else { "ON" });
+            }
+            if cx.key(
+                x0 + 158.0,
+                218.0,
+                30.0,
+                K_YELLOW,
+                Some(self.solo & (1 << i) != 0),
+                "Solo",
+                &format!("solo{i}"),
+            ) {
+                self.solo ^= 1 << i;
+                let on = self.solo & (1 << i) != 0;
+                self.send(Cmd::Solo(self.solo));
+                self.touch(&format!("Osc {n} solo"), if on { "ON" } else { "OFF" });
+            }
+            let (kx1, kx2) = (x0 + 32.0, x0 + 95.0);
+            let d = self.loaded.oscs[i].clone();
+            let o = &mut self.patch.oscs[i];
+            let nm = |s: &str| format!("Osc {n} {s}");
+
+            let mut w = index_of(&WAVES, &o.wave).unwrap_or(0);
+            let dw = index_of(&WAVES, &d.wave).unwrap_or(0);
+            if cx.knob_steps(
+                kx1,
+                272.0,
+                SM,
+                &nm("wave"),
+                "Wave",
+                &mut w,
+                WAVES.len(),
+                dw,
+                tone,
+                &|k| WAVES[k].1.into(),
+                &|k| WAVES[k].1.into(),
+            ) {
+                o.wave = WAVES[w].0.into();
+            }
+            let mut oct = ((o.oct.round() as i32).clamp(-2, 3) + 2) as usize;
+            let doct = ((d.oct.round() as i32).clamp(-2, 3) + 2) as usize;
+            if cx.knob_steps(
+                kx2,
+                272.0,
+                SM,
+                &nm("octave"),
+                "Octave",
+                &mut oct,
+                6,
+                doct,
+                pitch,
+                &|k| fmt_oct(k as i32 - 2),
+                &|k| fmt_oct(k as i32 - 2),
+            ) {
+                o.oct = oct as f64 - 2.0;
+            }
+            let mut r = index_of(&RATIOS, &o.ratio).unwrap_or(0);
+            let dr = index_of(&RATIOS, &d.ratio).unwrap_or(0);
+            if cx.knob_steps(
+                kx1,
+                361.0,
+                SM,
+                &nm("interval"),
+                "Interval",
+                &mut r,
+                RATIOS.len(),
+                dr,
+                pitch,
+                &|k| RATIOS[k].1.replace(" · ", " "),
+                &|k| RATIOS[k].0.into(),
+            ) {
+                o.ratio = RATIOS[r].0.into();
+            }
+            cx.knob(
+                kx2,
+                361.0,
+                SM,
+                &nm("detune"),
+                "Detune",
+                &mut o.detune,
+                lin(-25.0, 25.0, d.detune, 0.1),
+                pitch,
+                &fmt_cents,
+            );
+            cx.knob(
+                kx1,
+                449.0,
+                SM,
+                &nm("pan"),
+                "Pan",
+                &mut o.pan,
+                lin(-1.0, 1.0, d.pan, 0.0),
+                None,
+                &fmt_pan,
+            );
+            cx.knob(
+                kx2,
+                449.0,
+                SM,
+                &nm("drift"),
+                "Drift",
+                &mut o.drift,
+                lin(0.0, 20.0, d.drift, 0.1),
+                pitch,
+                &|v| format!("{v:.1}¢"),
+            );
+            cx.knob(
+                kx1,
+                537.0,
+                SM,
+                &nm("fold"),
+                "Fold",
+                &mut o.fold,
+                lin(0.0, 1.0, d.fold, 0.0),
+                tone,
+                &fmt_pct,
+            );
+            let fm_name = format!("Osc {n} FM from {}", (i + NUM_OSC - 1) % NUM_OSC + 1);
+            cx.knob(
+                kx2,
+                537.0,
+                SM,
+                &fm_name,
+                "FM",
+                &mut o.fm,
+                lin(0.0, 1.0, d.fm, 0.0),
+                tone,
+                &fmt_pct,
+            );
+            cx.fader(
+                x0 + 154.0,
+                262.0,
+                505.0,
+                &nm("level"),
+                "Level",
+                &mut o.level,
+                lin(0.0, 1.0, d.level, 0.0),
+                None,
+                &fmt_pct,
+            );
+            let hz = self.patch.osc_hz(i);
+            cx.readout(x0 + 90.0, 603.0, &fmt_hz(hz), 80.0);
+        }
+    }
+
+    fn monitor_section(&mut self, cx: &mut Cx) {
+        cx.section(1244.0, 176.0, 622.0, 234.0, "Monitor");
+        cx.group_label(1270.0, 197.0, "Scope");
+        cx.group_label(1586.0, 197.0, "Spectrum");
+        let p = cx.ui.painter();
+        self.monitor
+            .draw_scope(p, Rect::from_min_max(cx.at(1252.0, 213.0), cx.at(1550.0, 398.0)));
+        let rate = self.audio.as_ref().map_or(48000.0, |a| a.rate);
+        self.monitor
+            .draw_spectrum(p, Rect::from_min_max(cx.at(1557.0, 213.0), cx.at(1856.0, 398.0)), rate);
+    }
+
+    fn root_section(&mut self, cx: &mut Cx) {
+        cx.section(1244.0, 434.0, 322.0, 200.0, "Root");
+        let d = self.loaded.root.clone();
+        let r = &mut self.patch.root;
+        let pitch = Some(FAM_PITCH);
+        let mut note = (r.note.round() as usize).min(11);
+        if cx.knob_steps(
+            1293.0,
+            484.0,
+            MD,
+            "Root note",
+            "Note",
+            &mut note,
+            12,
+            d.note as usize % 12,
+            pitch,
+            &|k| NOTE_NAMES[k].into(),
+            &|k| NOTE_NAMES[k].into(),
+        ) {
+            r.note = note as f64;
+        }
+        let mut oct = (r.octave.round().clamp(0.0, 4.0)) as usize;
+        if cx.knob_steps(
+            1365.0,
+            484.0,
+            MD,
+            "Root octave",
+            "Octave",
+            &mut oct,
+            5,
+            d.octave as usize,
+            pitch,
+            &|k| k.to_string(),
+            &|k| k.to_string(),
+        ) {
+            r.octave = oct as f64;
+        }
+        cx.knob(
+            1439.0,
+            484.0,
+            MD,
+            "A4 reference",
+            "A4 Tune",
+            &mut r.a4,
+            lin(400.0, 480.0, d.a4, 0.1),
+            pitch,
+            &|v| format!("{v:.1} Hz"),
+        );
+        cx.knob(
+            1512.0,
+            484.0,
+            MD,
+            "Glide",
+            "Glide",
+            &mut r.glide,
+            log(0.01, 10.0, d.glide),
+            pitch,
+            &fmt_sec,
+        );
+        let hz = self.patch.root_hz();
+        cx.readout(1439.0, 571.0, &fmt_hz(hz), 70.0);
+        cx.legend(1439.0, 594.0, "Root Hz");
+    }
+
+    fn noise_section(&mut self, cx: &mut Cx) {
+        cx.section(1582.0, 434.0, 284.0, 200.0, "Noise");
+        let d = self.loaded.noise.clone();
+        let n = &mut self.patch.noise;
+        cx.group_label(1650.0, 455.0, "Colour");
+        let mut c = index_of(&NOISE_COLOURS, &n.color).unwrap_or(1);
+        let labels: Vec<&str> = NOISE_COLOURS.iter().map(|c| c.1).collect();
+        if cx.radio(
+            &[1613.0, 1649.0, 1687.0],
+            496.0,
+            30.0,
+            K_CREAM,
+            "Noise colour",
+            &labels,
+            &mut c,
+        ) {
+            n.color = NOISE_COLOURS[c].0.into();
+        }
+        cx.fader(
+            1743.0,
+            470.0,
+            572.0,
+            "Noise level",
+            "Level",
+            &mut n.level,
+            lin(0.0, 1.0, d.level, 0.0),
+            None,
+            &fmt_pct,
+        );
+        cx.knob(
+            1811.0,
+            484.0,
+            MD,
+            "Noise pan",
+            "Pan",
+            &mut n.pan,
+            lin(-1.0, 1.0, d.pan, 0.0),
+            None,
+            &fmt_pan,
+        );
+    }
+
+    fn lfo_section(&mut self, cx: &mut Cx, i: usize, x: f32) {
+        cx.section(x, 657.0, 354.0, 202.0, &format!("LFO {}", i + 1));
+        let d = self.loaded.lfos[i].clone();
+        let l = &mut self.patch.lfos[i];
+        let nm = |s: &str| format!("LFO {} {s}", i + 1);
+        cx.group_label(x + 106.0, 679.0, "Destination");
+        let xs: Vec<f32> = [31.0, 67.0, 104.0, 144.0, 182.0].iter().map(|v| x + v).collect();
+        let mut t = index_of(&LFO_TARGETS, &l.target).unwrap_or(0);
+        let labels: Vec<&str> = LFO_TARGETS.iter().map(|t| t.1).collect();
+        if cx.radio(&xs, 719.0, 30.0, K_YELLOW, &nm("dest"), &labels, &mut t) {
+            l.target = LFO_TARGETS[t].0.into();
+        }
+        cx.group_label(x + 106.0, 758.0, "Wave");
+        let xs: Vec<f32> = [53.0, 88.0, 124.0, 160.0].iter().map(|v| x + v).collect();
+        let mut s = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
+        for (k, &kx) in xs.iter().enumerate() {
+            if cx.key(kx, 799.0, 30.0, K_CREAM, Some(k == s), "", &format!("lfo{i}wave{k}")) && k != s {
+                s = k;
+                l.shape = LFO_SHAPES[k].0.into();
+                cx.touch_lcd(&nm("wave"), LFO_SHAPES[k].1);
+            }
+            wave_icon(cx.ui.painter(), cx.at(kx, 819.0), k, cx.th.legend);
+        }
+        let rate_fmt = |v: f64| {
+            if v < 1.0 {
+                format!("{:.1} s", 1.0 / v)
+            } else {
+                format!("{v:.2} Hz")
+            }
+        };
+        cx.fader(
+            x + 237.0,
+            694.0,
+            796.0,
+            &nm("rate"),
+            "Rate",
+            &mut l.rate,
+            log(0.005, 12.0, d.rate),
+            Some(FAM_MOD),
+            &rate_fmt,
+        );
+        cx.fader(
+            x + 305.0,
+            694.0,
+            796.0,
+            &nm("depth"),
+            "Depth",
+            &mut l.depth,
+            lin(0.0, 1.0, d.depth, 0.0),
+            Some(FAM_MOD),
+            &fmt_pct,
+        );
+    }
+
+    fn filter_section(&mut self, cx: &mut Cx) {
+        cx.section(784.0, 657.0, 425.0, 202.0, "Filter");
+        let d = self.loaded.filter.clone();
+        let f = &mut self.patch.filter;
+        cx.group_label(888.0, 679.0, "Type");
+        let mut k = index_of(&FILTER_TYPES, &f.kind).unwrap_or(0);
+        let labels: Vec<&str> = FILTER_TYPES.iter().map(|t| t.1).collect();
+        if cx.radio(
+            &[812.0, 848.0, 884.0, 920.0, 960.0],
+            719.0,
+            30.0,
+            K_ORANGE,
+            "Filter type",
+            &labels,
+            &mut k,
+        ) {
+            f.kind = FILTER_TYPES[k].0.into();
+        }
+        cx.fader(
+            1020.0,
+            694.0,
+            796.0,
+            "Filter cutoff",
+            "Cutoff",
+            &mut f.cutoff,
+            log(40.0, 18000.0, d.cutoff),
+            Some(FAM_TONE),
+            &fmt_hz,
+        );
+        cx.fader(
+            1090.0,
+            694.0,
+            796.0,
+            "Filter resonance",
+            "Reso",
+            &mut f.q,
+            log(0.1, 20.0, d.q),
+            Some(FAM_TONE),
+            &|v| format!("{v:.1}"),
+        );
+        cx.knob(
+            1158.0,
+            708.0,
+            MD,
+            "Filter drive (ladder)",
+            "Drive",
+            &mut f.drive,
+            lin(0.0, 1.0, d.drive, 0.0),
+            Some(FAM_TONE),
+            &fmt_pct,
+        );
+    }
+
+    fn swell_section(&mut self, cx: &mut Cx) {
+        cx.section(1219.0, 657.0, 160.0, 202.0, "Swell");
+        let d = self.loaded.env.clone();
+        let e = &mut self.patch.env;
+        cx.fader(
+            1264.0,
+            694.0,
+            796.0,
+            "Swell fade in",
+            "Fade In",
+            &mut e.attack,
+            log(0.05, 60.0, d.attack),
+            None,
+            &fmt_sec,
+        );
+        cx.fader(
+            1331.0,
+            694.0,
+            796.0,
+            "Swell fade out",
+            "Fade Out",
+            &mut e.release,
+            log(0.05, 60.0, d.release),
+            None,
+            &fmt_sec,
+        );
+    }
+
+    fn delay_section(&mut self, cx: &mut Cx) {
+        cx.section(1392.0, 657.0, 300.0, 202.0, "Delay");
+        let d = self.loaded.delay.clone();
+        let dl = &mut self.patch.delay;
+        cx.knob(
+            1436.0,
+            706.0,
+            MD,
+            "Delay time",
+            "Time",
+            &mut dl.time,
+            log(0.02, 4.0, d.time),
+            None,
+            &fmt_sec,
+        );
+        cx.knob(
+            1504.0,
+            706.0,
+            MD,
+            "Delay feedback",
+            "Feedback",
+            &mut dl.feedback,
+            lin(0.0, 0.92, d.feedback, 0.0),
+            None,
+            &fmt_pct,
+        );
+        cx.knob(
+            1573.0,
+            706.0,
+            MD,
+            "Delay tone",
+            "Tone",
+            &mut dl.tone,
+            log(200.0, 12000.0, d.tone),
+            None,
+            &fmt_hz,
+        );
+        cx.knob(
+            1643.0,
+            706.0,
+            MD,
+            "Delay amount",
+            "Amount",
+            &mut dl.mix,
+            lin(0.0, 1.0, d.mix, 0.0),
+            None,
+            &fmt_pct,
+        );
+    }
+
+    fn reverb_section(&mut self, cx: &mut Cx) {
+        cx.section(1706.0, 657.0, 160.0, 202.0, "Reverb");
+        let d = self.loaded.reverb.clone();
+        let r = &mut self.patch.reverb;
+        cx.knob(
+            1749.0,
+            706.0,
+            MD,
+            "Reverb decay",
+            "Decay",
+            &mut r.decay,
+            log(0.5, 15.0, d.decay),
+            None,
+            &fmt_sec,
+        );
+        cx.knob(
+            1816.0,
+            706.0,
+            MD,
+            "Reverb amount",
+            "Amount",
+            &mut r.mix,
+            lin(0.0, 1.0, d.mix, 0.0),
+            None,
+            &fmt_pct,
+        );
+    }
+
+    fn footer(&mut self, cx: &mut Cx) {
+        let th = cx.th;
+        let p = cx.ui.painter();
+        let y = 880.0;
+        text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
+        let mid = match (&self.audio, &self.audio_error) {
+            (Some(a), _) => format!("Audio: {}", a.desc),
+            (None, Some(e)) => format!("Audio: {e}"),
+            _ => "Audio: off".into(),
+        };
+        text(
+            p,
+            cx.at(1180.0, y),
+            Align2::CENTER_TOP,
+            &mid,
+            font(F_LEGEND, 12.0),
+            th.legend_dim,
+            0.4,
+        );
+        let right = match &self.notice {
+            Some((msg, when)) if now() - when < 10.0 => (msg.clone(), FOCUS),
+            _ => (
+                "Everything runs on this computer. Nothing is sent anywhere.".into(),
+                th.legend_dim,
+            ),
+        };
+        text(
+            p,
+            cx.at(1898.0, y),
+            Align2::RIGHT_TOP,
+            &right.0,
+            font(F_LEGEND, 12.0),
+            right.1,
+            0.4,
+        );
+    }
+
+    /// The Save / Delete prompts and the Audio setup window.
+    fn windows(&mut self, ctx: &egui::Context) {
+        let mut close = false;
+        match &mut self.modal {
+            Some(Modal::SaveAs(name)) => {
+                let mut save = false;
+                egui::Modal::new(egui::Id::new("save")).show(ctx, |ui| {
+                    ui.heading("Save patch");
+                    ui.label("Name:");
+                    let r = ui.text_edit_singleline(name);
+                    if !r.has_focus() && !r.lost_focus() {
+                        r.request_focus();
+                    }
+                    save |= ui.input(|i| i.key_pressed(Key::Enter));
+                    ui.horizontal(|ui| {
+                        save |= ui.button("Save").clicked();
+                        close |= ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape));
+                    });
+                });
+                let name = name.trim().to_string();
+                if save && !name.is_empty() {
+                    self.patch.name = name.clone();
+                    self.s.patches.insert(name.clone(), self.patch.to_json());
+                    self.s.selected = format!("u:{name}");
+                    self.loaded = self.patch.clone();
+                    self.touch("Saved", &name);
+                    close = true;
+                }
+            }
+            Some(Modal::Delete(name)) => {
+                let name = name.clone();
+                egui::Modal::new(egui::Id::new("delete")).show(ctx, |ui| {
+                    ui.heading(format!("Delete patch \"{name}\"?"));
+                    ui.horizontal(|ui| {
+                        if ui.button("Delete").clicked() {
+                            self.s.patches.remove(&name);
+                            self.s.selected.clear();
+                            close = true;
+                        }
+                        close |= ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(Key::Escape));
+                    });
+                });
+            }
+            None => {}
+        }
+        if close {
+            self.modal = None;
+        }
+
+        if self.show_audio {
+            let mut open = true;
+            let mut apply = false;
+            egui::Window::new("Audio").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+                let a = &mut self.s.audio;
+                egui::Grid::new("audio-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                    ui.label("Audio system");
+                    let cur = a.backend.clone().unwrap_or_else(|| "Default".into());
+                    egui::ComboBox::from_id_salt("backend").selected_text(cur).show_ui(ui, |ui| {
+                        if ui.selectable_label(a.backend.is_none(), "Default").clicked() {
+                            a.backend = None;
+                            a.device = None;
+                        }
+                        for b in &self.backends {
+                            if ui.selectable_label(a.backend.as_deref() == Some(b), b).clicked() {
+                                a.backend = Some(b.clone());
+                                a.device = None;
+                            }
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Output");
+                    let cur = a.device.as_ref().and_then(|d| self.devices.iter().find(|x| &x.id == d)).map_or("Default".into(), |d| d.label.clone());
+                    egui::ComboBox::from_id_salt("device").width(320.0).selected_text(cur).show_ui(ui, |ui| {
+                        if ui.selectable_label(a.device.is_none(), "Default").clicked() {
+                            a.device = None;
+                        }
+                        for d in &self.devices {
+                            if ui.selectable_label(a.device.as_deref() == Some(&d.id), &d.label).clicked() {
+                                a.device = Some(d.id.clone());
+                            }
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Sample rate");
+                    let cur = a.sample_rate.map_or("Device default".into(), |r| format!("{r} Hz"));
+                    egui::ComboBox::from_id_salt("rate").selected_text(cur).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut a.sample_rate, None, "Device default");
+                        for r in [44100, 48000, 88200, 96000] {
+                            ui.selectable_value(&mut a.sample_rate, Some(r), format!("{r} Hz"));
+                        }
+                    });
+                    ui.end_row();
+                    ui.label("Buffer");
+                    let cur = a.buffer.map_or("Default".into(), |b| format!("{b} samples"));
+                    egui::ComboBox::from_id_salt("buffer").selected_text(cur).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut a.buffer, None, "Default");
+                        for b in [64, 128, 256, 512, 1024, 2048] {
+                            ui.selectable_value(&mut a.buffer, Some(b), format!("{b} samples"));
+                        }
+                    });
+                    ui.end_row();
+                });
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    apply = ui.button("Apply").clicked();
+                    if ui.button("Refresh devices").clicked() {
+                        self.devices = audio::outputs(self.s.audio.backend.as_deref());
+                    }
+                });
+                ui.add_space(4.0);
+                match (&self.audio, &self.audio_error) {
+                    (Some(r), _) => ui.label(format!("Running: {}", r.desc)),
+                    (None, Some(e)) => ui.colored_label(FOCUS, e),
+                    _ => ui.label("Off"),
+                };
+                ui.small("Smaller buffers respond faster but need more CPU headroom. Higher sample rates cost more CPU for no audible gain.");
+            });
+            if apply {
+                self.devices = audio::outputs(self.s.audio.backend.as_deref());
+                self.start_audio();
+            }
+            self.show_audio = open;
+        }
+    }
+}
+
+impl Cx<'_> {
+    /// Report a touch from code that handles its own keys.
+    pub fn touch_lcd(&mut self, name: &str, value: &str) {
+        *self.touch = Some(Touch {
+            name: name.into(),
+            value: value.into(),
+            changed: true,
+        });
+    }
+}

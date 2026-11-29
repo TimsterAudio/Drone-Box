@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ALSA headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # Includes the golden renders: the native engine must sound like the browser version.
+      - run: cargo test --workspace
+      - run: cargo build --release
+      - name: Package
+        run: |
+          mkdir -p drone-box
+          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md drone-box/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drone-box-linux-x86_64
+          path: drone-box
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory drone-box | Out-Null
+          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md drone-box
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drone-box-windows-x86_64
+          path: drone-box
+
+  browser:
+    name: Browser version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g playwright && npx playwright install --with-deps chromium
+      - run: NODE_PATH="$(npm root -g)" node browser/tests/smoke.js

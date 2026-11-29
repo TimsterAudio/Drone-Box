@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Drone Box
+GenericName=Drone Synthesizer
+Comment=Six-oscillator drone synthesizer
+Exec=drone-box %f
+Icon=drone-box
+Terminal=false
+Categories=AudioVideo;Audio;Music;
+Keywords=drone;synthesizer;synth;ambient;just intonation;
+StartupWMClass=drone-box

@@ -49,7 +49,7 @@ impl Cx<'_> {
     }
 
     pub fn readout(&self, x: f32, y: f32, s: &str, min_w: f32) {
-        widgets::readout(self.ui.painter(), self.at(x, y), s, min_w);
+        widgets::readout(self.ui.painter(), self.at(x, y), s, min_w, &self.th);
     }
 
     pub fn section(&self, x: f32, y: f32, w: f32, h: f32, title: &str) {

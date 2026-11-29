@@ -48,7 +48,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] The whole panel in egui at the 1920 × 900 design size, scaling to fit the window; Black and Silver panels; Colour and Pointer knobs; Monitor
 - [x] Presets, Random, Save, Delete, Export and Import, in the same patch format (Keys, plates and sequences kept on the round trip)
 - [x] Audio settings: system, device, buffer size, sample rate
-- [x] Panel themes: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze
+- [x] Panel themes (13), with displays and LEDs to match: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt, Mint
 - [ ] ASIO builds for Windows (the `asio` feature exists; it needs the SDK in CI, as EQ Box does)
 - [ ] A CPU check on real hardware: the engine renders about 40× faster than real time in release builds, but measure it in the app at small buffers
 

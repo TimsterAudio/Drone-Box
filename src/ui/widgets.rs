@@ -75,23 +75,27 @@ pub fn text(p: &Painter, pos: Pos2, align: Align2, s: &str, font: FontId, color:
     rect
 }
 
-/// Red display text with a soft glow.
-pub fn glow_text(p: &Painter, pos: Pos2, align: Align2, s: &str, font: FontId, color: Color32, spacing: f32) -> Rect {
-    for d in [
-        Vec2::new(-1.0, 0.0),
-        Vec2::new(1.0, 0.0),
-        Vec2::new(0.0, -1.0),
-        Vec2::new(0.0, 1.0),
-    ] {
-        text(
-            p,
-            pos + d,
-            align,
-            s,
-            font.clone(),
-            LCD_GLOW.gamma_multiply(0.45),
-            spacing,
-        );
+/// Display text with a soft glow in `glow` (none if it's transparent, as on an LCD).
+#[allow(clippy::too_many_arguments)]
+pub fn glow_text(
+    p: &Painter,
+    pos: Pos2,
+    align: Align2,
+    s: &str,
+    font: FontId,
+    color: Color32,
+    spacing: f32,
+    glow: Color32,
+) -> Rect {
+    if glow.a() > 0 {
+        for d in [
+            Vec2::new(-1.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(0.0, -1.0),
+            Vec2::new(0.0, 1.0),
+        ] {
+            text(p, pos + d, align, s, font.clone(), glow.gamma_multiply(0.45), spacing);
+        }
     }
     text(p, pos, align, s, font, color, spacing)
 }
@@ -164,15 +168,21 @@ pub fn section(p: &Painter, rect: Rect, title: &str, th: &Theme, highlight: bool
     }
 }
 
-/// The main LED display: two lines, each with a left and right part.
-pub fn lcd(p: &Painter, rect: Rect, lines: &[(String, String); 2]) {
+/// A display's glass in its black bezel.
+pub fn display_glass(p: &Painter, rect: Rect, th: &Theme) {
     p.rect_filled(rect.expand(3.0), CornerRadius::same(4), Color32::from_white_alpha(18));
     p.rect_filled(rect.expand(2.0), CornerRadius::same(4), Color32::BLACK);
-    p.rect_filled(rect, CornerRadius::same(3), LCD_BG);
+    p.rect_filled(rect, CornerRadius::same(3), th.display.bg);
+}
+
+/// The main display: two lines, each with a left and right part.
+pub fn lcd(p: &Painter, rect: Rect, lines: &[(String, String); 2], th: &Theme) {
+    display_glass(p, rect, th);
+    let d = th.display;
     let f = font(F_MONO, 15.0);
     for (i, (l, r)) in lines.iter().enumerate() {
         let y = rect.top() + 9.0 + i as f32 * 20.0;
-        let col = if i == 0 { LCD_INK } else { LCD_INK.gamma_multiply(0.85) };
+        let col = if i == 0 { d.ink } else { lerp_colour(d.ink, d.bg, 0.15) };
         let rr = glow_text(
             p,
             Pos2::new(rect.right() - 12.0, y),
@@ -181,6 +191,7 @@ pub fn lcd(p: &Painter, rect: Rect, lines: &[(String, String); 2]) {
             f.clone(),
             col,
             0.9,
+            d.glow,
         );
         // Keep the left part clear of the right part.
         let clip = Rect::from_min_max(rect.min, Pos2::new(rr.left() - 10.0, rect.bottom()));
@@ -192,32 +203,43 @@ pub fn lcd(p: &Painter, rect: Rect, lines: &[(String, String); 2]) {
             f.clone(),
             col,
             0.9,
+            d.glow,
         );
     }
 }
 
-/// A small red value readout, centred under a control.
-pub fn readout(p: &Painter, top_centre: Pos2, s: &str, min_w: f32) {
+/// A small value readout, centred under a control, in the theme's display.
+pub fn readout(p: &Painter, top_centre: Pos2, s: &str, min_w: f32, th: &Theme) {
+    let d = th.display;
     let f = font(F_MONO, 12.0);
-    let w = p.layout_no_wrap(s.to_uppercase(), f.clone(), LCD_INK).size().x + 12.0;
+    let w = p.layout_no_wrap(s.to_uppercase(), f.clone(), d.ink).size().x + 12.0;
     let rect = Rect::from_center_size(top_centre + Vec2::new(0.0, 8.0), Vec2::new(w.max(min_w), 16.0));
     p.rect_filled(rect.expand(1.0), CornerRadius::same(2), Color32::BLACK);
-    p.rect_filled(rect, CornerRadius::same(2), LCD_BG);
+    p.rect_filled(rect, CornerRadius::same(2), d.bg);
     glow_text(
         p,
         rect.center(),
         Align2::CENTER_CENTER,
         &s.to_uppercase(),
         f,
-        LCD_INK,
+        d.ink,
         0.5,
+        d.glow,
     );
 }
 
 /// Stereo LED bar meter (peaks in dBFS).
-pub fn meter(p: &Painter, rect: Rect, db: [f32; 2]) {
+pub fn meter(p: &Painter, rect: Rect, db: [f32; 2], th: &Theme) {
+    let d = th.display;
+    // Red-LED panels keep the classic green, yellow and red bar; other displays draw it in their own ink.
+    let tricolour = d.bg == LCD_BG;
     p.rect_filled(rect.expand(2.0), CornerRadius::same(2), Color32::BLACK);
-    p.rect_filled(rect, CornerRadius::same(2), Color32::from_rgb(0x0b, 0x10, 0x0b));
+    let glass = if tricolour {
+        Color32::from_rgb(0x0b, 0x10, 0x0b)
+    } else {
+        d.bg
+    };
+    p.rect_filled(rect, CornerRadius::same(2), glass);
     const SEGS: usize = 30;
     let gap = 2.0;
     let seg_w = (rect.width() - 6.0 - gap * (SEGS - 1) as f32) / SEGS as f32;
@@ -227,14 +249,29 @@ pub fn meter(p: &Painter, rect: Rect, db: [f32; 2]) {
         for s in 0..SEGS {
             let seg_db = -48.0 + 48.0 * (s as f32 + 1.0) / SEGS as f32;
             let on = (s as i32) < lit;
-            let base = if seg_db > -3.0 {
-                Color32::from_rgb(0xff, 0x3a, 0x24)
-            } else if seg_db > -12.0 {
-                Color32::from_rgb(0xef, 0xc2, 0x3b)
+            let col = if tricolour {
+                let base = if seg_db > -3.0 {
+                    Color32::from_rgb(0xff, 0x3a, 0x24)
+                } else if seg_db > -12.0 {
+                    Color32::from_rgb(0xef, 0xc2, 0x3b)
+                } else {
+                    Color32::from_rgb(0x4f, 0xd0, 0x6a)
+                };
+                if on {
+                    base
+                } else {
+                    base.gamma_multiply(0.13)
+                }
+            } else if on {
+                // The top segments in the LED colour, as a warning.
+                if seg_db > -3.0 {
+                    th.led
+                } else {
+                    d.ink
+                }
             } else {
-                Color32::from_rgb(0x4f, 0xd0, 0x6a)
+                lerp_colour(d.bg, d.ink, 0.12)
             };
-            let col = if on { base } else { base.gamma_multiply(0.13) };
             let x = rect.left() + 3.0 + s as f32 * (seg_w + gap);
             let y = rect.top() + 3.0 + row as f32 * (row_h + gap);
             p.rect_filled(Rect::from_min_size(Pos2::new(x, y), Vec2::new(seg_w, row_h)), 0, col);
@@ -272,15 +309,16 @@ fn vgradient(p: &Painter, rect: Rect, stops: &[(f32, Color32)]) {
     p.add(Shape::mesh(mesh));
 }
 
-/// An LED: lit red with a glow, or dark.
-pub fn led(p: &Painter, c: Pos2, on: bool) {
+/// An LED: lit with a glow, or dark, in the theme's LED colour.
+pub fn led(p: &Painter, c: Pos2, on: bool, th: &Theme) {
+    let (lit, off) = (th.led, lerp_colour(th.led, Color32::BLACK, 0.78));
     if on {
-        p.circle_filled(c, 7.0, LED.gamma_multiply(0.12));
-        p.circle_filled(c, 4.5, LED.gamma_multiply(0.3));
-        p.circle_filled(c, 3.0, LED);
-        p.circle_filled(c + Vec2::new(-0.8, -0.8), 1.0, Color32::from_rgb(0xff, 0xc0, 0xa8));
+        p.circle_filled(c, 7.0, lit.gamma_multiply(0.12));
+        p.circle_filled(c, 4.5, lit.gamma_multiply(0.3));
+        p.circle_filled(c, 3.0, lit);
+        p.circle_filled(c + Vec2::new(-0.8, -0.8), 1.0, lerp_colour(lit, Color32::WHITE, 0.65));
     } else {
-        p.circle_filled(c, 3.0, LED_OFF);
+        p.circle_filled(c, 3.0, off);
         p.circle_stroke(c, 3.0, Stroke::new(0.6, Color32::from_black_alpha(160)));
     }
 }
@@ -333,7 +371,7 @@ pub fn key(
         );
     }
     if let Some(on) = led_on {
-        led(p, Pos2::new(rect.center().x, rect.top() - 8.0), on);
+        led(p, Pos2::new(rect.center().x, rect.top() - 8.0), on, th);
     }
     if !label.is_empty() {
         // Key legends are smaller than control legends, so rows of keys fit.
@@ -372,7 +410,7 @@ pub fn frame_tab(
     );
     let mut x = tab.left() + 9.0;
     if let Some(on) = led_on {
-        led(p, Pos2::new(tab.left() + 11.0, tab.center().y), on);
+        led(p, Pos2::new(tab.left() + 11.0, tab.center().y), on, th);
         x = tab.left() + 22.0;
     }
     text(
@@ -391,8 +429,9 @@ pub fn frame_tab(
             Align2::RIGHT_CENTER,
             v,
             font(F_MONO, 11.5),
-            LCD_INK,
+            th.display.ink,
             0.3,
+            th.display.glow,
         );
     }
     resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
@@ -709,7 +748,8 @@ fn cap_rect(rect: Rect, t: f32) -> Rect {
 }
 
 /// A drop-down list drawn as a red display. Returns the newly picked index.
-pub fn lcd_combo(ui: &mut Ui, rect: Rect, id: &str, items: &[String], selected: usize) -> Option<usize> {
+pub fn lcd_combo(ui: &mut Ui, rect: Rect, id: &str, items: &[String], selected: usize, th: &Theme) -> Option<usize> {
+    let d = th.display;
     let mut picked = None;
     let current = items.get(selected).cloned().unwrap_or_else(|| "—".into());
     ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
@@ -720,21 +760,24 @@ pub fn lcd_combo(ui: &mut Ui, rect: Rect, id: &str, items: &[String], selected: 
             &mut style.visuals.widgets.active,
             &mut style.visuals.widgets.open,
         ] {
-            w.bg_fill = LCD_BG;
-            w.weak_bg_fill = LCD_BG;
-            w.fg_stroke = Stroke::new(1.0, LCD_INK);
+            w.bg_fill = d.bg;
+            w.weak_bg_fill = d.bg;
+            w.fg_stroke = Stroke::new(1.0, d.ink);
             w.bg_stroke = Stroke::new(1.0, Color32::BLACK);
             w.corner_radius = CornerRadius::same(2);
             w.expansion = 0.0;
         }
-        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, LCD_DIM);
+        style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, d.dim);
         style.override_font_id = Some(font(F_MONO, 13.0));
         style.spacing.button_padding = Vec2::new(8.0, 4.0);
         egui::ComboBox::from_id_salt(id)
             .width(rect.width())
+            .height(520.0)
             .truncate()
-            .selected_text(egui::RichText::new(current.to_uppercase()).color(LCD_INK))
+            .selected_text(egui::RichText::new(current.to_uppercase()).color(d.ink))
             .show_ui(ui, |ui| {
+                // The list itself is a plain menu, whatever the display looks like.
+                ui.set_style(ui.ctx().global_style());
                 for (i, item) in items.iter().enumerate() {
                     if ui.selectable_label(i == selected, item).clicked() && i != selected {
                         picked = Some(i);

@@ -15,21 +15,29 @@ Roland Jupiter-series synths (Jupiter-8 and Jupiter-X), in these details:
 
 ## Panels (themes)
 
-Seven panel themes, picked from the red **Panel** menu in the top strip and remembered between runs. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, and optional wooden end cheeks; they're defined in `Theme::new()` in `src/ui/theme.rs`. The names are Drone Box's own; the looks are nods to classic instruments.
+Thirteen panel themes, picked from the **Panel** menu in the top strip and remembered between runs. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, optional wooden end cheeks, and **the displays and LEDs**: the main display, every value readout, the patch and panel menus, Monitor's screens, the output meter and the LEDs above the keys. They're defined in `Theme::new()` in `src/ui/theme.rs`. The names are Drone Box's own; the looks are nods to classic instruments.
 
-| Theme | Look | A nod to |
-|---|---|---|
-| **Black** (default) | `#171717` panel, cream legends, red-orange-yellow-cream stripe | Roland Jupiter-8 |
-| **Silver** | `#d5d2ca` brushed panel, near-black legends | Roland Jupiter-X silver |
-| **Walnut** | black panel between walnut cheeks, white legends, metal-skirted knobs, orange / blue / white keys, aluminium stripe | Moog Minimoog, Sequential Prophet-5 |
-| **Midnight** | blue-black panel, silver-blue legends and frames, blue keys and stripe | Oberheim OB-series |
-| **Ember** | charcoal panel, orange frames, orange keys and stripe | Korg Polysix and MS-20 |
-| **Ivory** | white panel, black legends, black and orange stripe, black wave keys | ARP Odyssey |
-| **Bronze** | brushed brown-bronze panel, cream legends, blue and yellow keys | Yamaha CS-80 |
+| Theme | Look | Displays and LEDs | A nod to |
+|---|---|---|---|
+| **Black** (default) | `#171717` panel, cream legends, red-orange-yellow-cream stripe | red LED | Roland Jupiter-8 |
+| **Silver** | `#d5d2ca` brushed panel, near-black legends | red LED | Roland Jupiter-X silver |
+| **Walnut** | black panel between walnut cheeks, white legends, metal-skirted knobs, orange / blue / white keys, aluminium stripe | red LED | Moog Minimoog, Sequential Prophet-5 |
+| **Midnight** | blue-black panel, silver-blue legends and frames, blue keys and stripe | blue-green VFD, cyan LEDs | Oberheim OB-series, Matrix-12 |
+| **Ember** | charcoal panel, orange frames, orange keys and stripe | red LED | Korg Polysix and MS-20 |
+| **Ivory** | white panel, black legends, black and orange stripe, black wave keys | red LED | ARP Odyssey |
+| **Bronze** | brushed brown-bronze panel, cream legends, blue and yellow keys | amber, like lamps | Yamaha CS-80 |
+| **Maple** | cream panel between teak cheeks, black legends, red, blue and green keys | amber | EMS VCS3 |
+| **Prism** | black panel, colour-coded red, yellow, blue and green keys and stripe, blue frames | blue LED | Buchla |
+| **Slate** | mid-grey panel, white legends, red and blue keys | red LED | Roland SH-101 and Juno-106 |
+| **Gold** | black panel, gold legends, frames, stripe and pointers | red LED | Sequential Pro-One |
+| **Cobalt** | blue panel, white legends | yellow-green backlit LCD (dark segments) | PPG Wave |
+| **Mint** | dark brown body, membrane-style mint and burgundy keys | grey-green LCD (dark segments) | Yamaha DX7 |
 
-Things that stay the same on every theme, as Drone Box's signature: the red LED displays and readouts, the red LEDs, the knob family colours, the black fader caps and the red Play / Stop key.
+Things that stay the same on every theme: the knob family colours (blue pitch, green tone, red modulation), the black fader caps, the focus ring and the meters' layout. On the red-LED themes the output meter keeps its green, yellow and red segments; on the others it's drawn in the display's own colour, with the top segments in the LED colour.
 
-A new theme: add a `PanelKind` variant **at the end** (the name is saved), give it a name and blurb, and describe it in `Theme::new()` as changes from the Black base. Keep legends readable on the panel colour, and keep the five key roles distinct.
+**Displays** (`Display` in `theme.rs`): `RED_LED`, `AMBER`, `VFD`, `BLUE_LED`, `GREEN_LCD`, `BACKLIT_LCD`. A display is its glass, ink, dim (grid lines) and glow; an LCD has dark ink on light glass and no glow. Menus' drop-down lists stay plain dark menus on every theme, so they're always readable.
+
+A new theme: add a `PanelKind` variant **at the end** (the name is saved), add it to `ALL` with a name and blurb, and describe it in `Theme::new()` as changes from the Black base (the `dark()` and `light()` helpers derive legends, frames and ticks from three colours). Keep legends readable on the panel colour, keep the five key roles distinct, and check the readouts are legible on its display.
 
 ## Type
 

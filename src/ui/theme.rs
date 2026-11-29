@@ -15,10 +15,16 @@ pub enum PanelKind {
     Ember,
     Ivory,
     Bronze,
+    Maple,
+    Prism,
+    Slate,
+    Gold,
+    Cobalt,
+    Mint,
 }
 
 impl PanelKind {
-    pub const ALL: [PanelKind; 7] = [
+    pub const ALL: [PanelKind; 13] = [
         PanelKind::Black,
         PanelKind::Silver,
         PanelKind::Walnut,
@@ -26,6 +32,12 @@ impl PanelKind {
         PanelKind::Ember,
         PanelKind::Ivory,
         PanelKind::Bronze,
+        PanelKind::Maple,
+        PanelKind::Prism,
+        PanelKind::Slate,
+        PanelKind::Gold,
+        PanelKind::Cobalt,
+        PanelKind::Mint,
     ];
 
     pub fn name(self) -> &'static str {
@@ -37,6 +49,12 @@ impl PanelKind {
             PanelKind::Ember => "Ember",
             PanelKind::Ivory => "Ivory",
             PanelKind::Bronze => "Bronze",
+            PanelKind::Maple => "Maple",
+            PanelKind::Prism => "Prism",
+            PanelKind::Slate => "Slate",
+            PanelKind::Gold => "Gold",
+            PanelKind::Cobalt => "Cobalt",
+            PanelKind::Mint => "Mint",
         }
     }
 
@@ -46,10 +64,16 @@ impl PanelKind {
             PanelKind::Black => "Black panel",
             PanelKind::Silver => "Brushed silver",
             PanelKind::Walnut => "Wood and black",
-            PanelKind::Midnight => "Blue-black",
+            PanelKind::Midnight => "Blue-black, VFD",
             PanelKind::Ember => "Charcoal, orange",
             PanelKind::Ivory => "White, orange",
-            PanelKind::Bronze => "Bronze, cream",
+            PanelKind::Bronze => "Bronze, lamps",
+            PanelKind::Maple => "Cabinet, lamps",
+            PanelKind::Prism => "Colour-coded",
+            PanelKind::Slate => "Grey, red, blue",
+            PanelKind::Gold => "Black and gold",
+            PanelKind::Cobalt => "Blue, backlit LCD",
+            PanelKind::Mint => "Membrane, LCD",
         }
     }
 }
@@ -86,6 +110,62 @@ pub struct Keys {
     pub grey: KeyColour,
 }
 
+/// The displays: the main display, the value readouts, the patch and panel menus and Monitor.
+#[derive(Clone, Copy)]
+pub struct Display {
+    /// The glass.
+    pub bg: Color32,
+    /// Lit segments, or the dark ink of an LCD.
+    pub ink: Color32,
+    /// Grid lines and faint marks.
+    pub dim: Color32,
+    /// The glow round lit text; transparent for an LCD, which doesn't glow.
+    pub glow: Color32,
+}
+
+/// Red LED displays: the Jupiter's.
+pub const RED_LED: Display = Display {
+    bg: LCD_BG,
+    ink: LCD_INK,
+    dim: LCD_DIM,
+    glow: LCD_GLOW,
+};
+/// Warm amber, like lamps behind smoked glass.
+pub const AMBER: Display = Display {
+    bg: rgb(0x14, 0x0b, 0x02),
+    ink: rgb(0xff, 0xb3, 0x40),
+    dim: rgb(0x4d, 0x2f, 0x0a),
+    glow: Color32::from_rgba_premultiplied(150, 90, 20, 140),
+};
+/// A blue-green vacuum fluorescent display.
+pub const VFD: Display = Display {
+    bg: rgb(0x03, 0x0f, 0x10),
+    ink: rgb(0x7c, 0xf3, 0xde),
+    dim: rgb(0x10, 0x3c, 0x3a),
+    glow: Color32::from_rgba_premultiplied(40, 130, 120, 140),
+};
+/// Blue LEDs.
+pub const BLUE_LED: Display = Display {
+    bg: rgb(0x03, 0x07, 0x14),
+    ink: rgb(0x6f, 0xb4, 0xff),
+    dim: rgb(0x14, 0x2a, 0x52),
+    glow: Color32::from_rgba_premultiplied(40, 90, 170, 140),
+};
+/// A reflective grey-green LCD with dark segments.
+pub const GREEN_LCD: Display = Display {
+    bg: rgb(0x9b, 0xab, 0x8e),
+    ink: rgb(0x1a, 0x22, 0x16),
+    dim: rgb(0x7f, 0x8f, 0x73),
+    glow: Color32::TRANSPARENT,
+};
+/// A yellow-green backlit LCD with dark segments.
+pub const BACKLIT_LCD: Display = Display {
+    bg: rgb(0xb4, 0xcc, 0x4c),
+    ink: rgb(0x1c, 0x28, 0x0a),
+    dim: rgb(0x93, 0xab, 0x3a),
+    glow: Color32::TRANSPARENT,
+};
+
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub kind: PanelKind,
@@ -110,6 +190,9 @@ pub struct Theme {
     pub fam_pitch: Color32,
     pub fam_tone: Color32,
     pub fam_mod: Color32,
+    pub display: Display,
+    /// The LEDs above keys, lit.
+    pub led: Color32,
 }
 
 const fn rgb(r: u8, g: u8, b: u8) -> Color32 {
@@ -126,6 +209,17 @@ pub fn key_colour(face: Color32) -> KeyColour {
     }
 }
 
+/// Five keys from their face colours.
+fn keys(red: Color32, orange: Color32, yellow: Color32, cream: Color32, grey: Color32) -> Keys {
+    Keys {
+        red: key_colour(red),
+        orange: key_colour(orange),
+        yellow: key_colour(yellow),
+        cream: key_colour(cream),
+        grey: key_colour(grey),
+    }
+}
+
 const JUPITER_KEYS: Keys = Keys {
     red: K_RED,
     orange: K_ORANGE,
@@ -134,8 +228,11 @@ const JUPITER_KEYS: Keys = Keys {
     grey: K_GREY,
 };
 const BLACK_SKIRT: [Color32; 2] = [rgb(6, 6, 6), rgb(0x2c, 0x2c, 0x2c)];
+const METAL_SKIRT: [Color32; 2] = [rgb(0x7c, 0x7c, 0x7a), rgb(0xb8, 0xb7, 0xb2)];
 const BLACK_CAP: [Color32; 3] = [rgb(0x5a, 0x5a, 0x5a), rgb(0x2a, 0x2a, 0x2a), rgb(0x13, 0x13, 0x13)];
 const WHITE_LINE: Color32 = rgb(0xf4, 0xf0, 0xe6);
+const RED: Color32 = rgb(0xff, 0x3a, 0x24);
+const AMBER_LED: Color32 = rgb(0xff, 0xa8, 0x2c);
 
 impl Theme {
     pub fn new(kind: PanelKind, knobs: KnobStyle) -> Self {
@@ -159,6 +256,18 @@ impl Theme {
             fam_pitch: FAM_PITCH,
             fam_tone: FAM_TONE,
             fam_mod: FAM_MOD,
+            display: RED_LED,
+            led: RED,
+        };
+        // Dark panels: light legends, and frames and ticks from them.
+        let dark = |panel: Color32, page: Color32, legend: Color32| Theme {
+            page,
+            panel,
+            legend,
+            legend_dim: lerp_colour(legend, panel, 0.42),
+            frame: Color32::from_rgba_unmultiplied(legend.r(), legend.g(), legend.b(), 77),
+            tick: lerp_colour(legend, panel, 0.5),
+            ..base
         };
         // Light panels: dark legends and frames.
         let light = |panel: Color32, page: Color32, legend: Color32| Theme {
@@ -177,12 +286,8 @@ impl Theme {
                 ..light(rgb(0xd5, 0xd2, 0xca), rgb(0x8f, 0x8c, 0x86), rgb(0x1b, 0x1a, 0x18))
             },
             // A '70s monosynth: black panel between walnut cheeks, white legends, metal-skirted knobs and
-            // orange, blue and white rockers.
+            // orange, blue and white rockers; red LEDs.
             PanelKind::Walnut => Theme {
-                page: rgb(0x0c, 0x0a, 0x08),
-                panel: rgb(0x1a, 0x19, 0x18),
-                legend: rgb(0xf2, 0xf0, 0xea),
-                legend_dim: rgb(0x96, 0x93, 0x8c),
                 cheeks: Some(rgb(0x5b, 0x37, 0x1f)),
                 stripe: [
                     rgb(0x8d, 0x8d, 0x8a),
@@ -197,17 +302,13 @@ impl Theme {
                     cream: key_colour(rgb(0xee, 0xec, 0xe4)),
                     grey: K_GREY,
                 },
-                skirt: [rgb(0x7c, 0x7c, 0x7a), rgb(0xb8, 0xb7, 0xb2)],
-                ..base
+                skirt: METAL_SKIRT,
+                ..dark(rgb(0x1a, 0x19, 0x18), rgb(0x0c, 0x0a, 0x08), rgb(0xf2, 0xf0, 0xea))
             },
-            // An '80s polysynth: blue-black panel, silver-blue legends, blue accents.
+            // An '80s polysynth: blue-black panel, silver-blue legends, blue accents, a blue-green
+            // fluorescent display.
             PanelKind::Midnight => Theme {
-                page: rgb(0x07, 0x08, 0x0c),
-                panel: rgb(0x15, 0x18, 0x20),
-                legend: rgb(0xdc, 0xe3, 0xee),
-                legend_dim: rgb(0x85, 0x8f, 0xa0),
                 frame: Color32::from_rgba_unmultiplied(0xa8, 0xbc, 0xdc, 80),
-                tick: rgb(0x6d, 0x78, 0x8c),
                 stripe: [
                     rgb(0x1d, 0x3c, 0x78),
                     rgb(0x2e, 0x5e, 0xab),
@@ -221,14 +322,12 @@ impl Theme {
                     cream: key_colour(rgb(0xdd, 0xe2, 0xea)),
                     grey: key_colour(rgb(0x3f, 0x44, 0x50)),
                 },
-                ..base
+                display: VFD,
+                led: rgb(0x6c, 0xe8, 0xd4),
+                ..dark(rgb(0x15, 0x18, 0x20), rgb(0x07, 0x08, 0x0c), rgb(0xdc, 0xe3, 0xee))
             },
-            // Charcoal and orange, like a late-'70s Japanese poly or a patchable mono.
+            // Charcoal and orange, like a late-'70s Japanese poly or a patchable mono; red LEDs.
             PanelKind::Ember => Theme {
-                page: rgb(0x0b, 0x0a, 0x09),
-                panel: rgb(0x22, 0x21, 0x1f),
-                legend: rgb(0xf1, 0xee, 0xe6),
-                legend_dim: rgb(0x99, 0x94, 0x8b),
                 frame: Color32::from_rgba_unmultiplied(0xf0, 0x86, 0x2e, 90),
                 stripe: [
                     rgb(0xb8, 0x3c, 0x16),
@@ -243,9 +342,9 @@ impl Theme {
                     cream: key_colour(rgb(0xe8, 0xe4, 0xdc)),
                     grey: K_GREY,
                 },
-                ..base
+                ..dark(rgb(0x22, 0x21, 0x1f), rgb(0x0b, 0x0a, 0x09), rgb(0xf1, 0xee, 0xe6))
             },
-            // A white duophonic panel with black legends and orange and black stripes.
+            // A white duophonic panel with black legends and orange and black stripes; red LEDs.
             PanelKind::Ivory => Theme {
                 stripe: [
                     rgb(0x1b, 0x1a, 0x18),
@@ -262,14 +361,8 @@ impl Theme {
                 },
                 ..light(rgb(0xec, 0xe8, 0xde), rgb(0x9c, 0x98, 0x8e), rgb(0x16, 0x15, 0x13))
             },
-            // A warm brown-bronze flagship with cream legends and many-coloured levers.
+            // A warm brown-bronze flagship with cream legends, many-coloured levers and lamps.
             PanelKind::Bronze => Theme {
-                page: rgb(0x0e, 0x0a, 0x07),
-                panel: rgb(0x3a, 0x2c, 0x21),
-                legend: rgb(0xef, 0xe3, 0xc9),
-                legend_dim: rgb(0xb2, 0xa3, 0x86),
-                frame: Color32::from_rgba_unmultiplied(0xef, 0xe3, 0xc9, 80),
-                tick: rgb(0xa8, 0x95, 0x76),
                 finish: Finish::Brushed,
                 stripe: [
                     rgb(0x8c, 0x56, 0x28),
@@ -285,15 +378,127 @@ impl Theme {
                     grey: key_colour(rgb(0x5a, 0x48, 0x3a)),
                 },
                 skirt: [rgb(0x12, 0x0e, 0x0b), rgb(0x3a, 0x30, 0x28)],
-                ..base
+                display: AMBER,
+                led: AMBER_LED,
+                ..dark(rgb(0x3a, 0x2c, 0x21), rgb(0x0e, 0x0a, 0x07), rgb(0xef, 0xe3, 0xc9))
+            },
+            // A studio synth in a teak cabinet: cream panel, black legends, coloured knobs and keys, lamps.
+            PanelKind::Maple => Theme {
+                cheeks: Some(rgb(0x9a, 0x63, 0x34)),
+                stripe: [
+                    rgb(0x1c, 0x1b, 0x19),
+                    rgb(0xc8, 0x3a, 0x2a),
+                    rgb(0x2f, 0x6c, 0xb3),
+                    rgb(0x3d, 0x8f, 0x55),
+                ],
+                keys: keys(
+                    rgb(0xc8, 0x3a, 0x2a),
+                    rgb(0xc8, 0x3a, 0x2a),
+                    rgb(0x2f, 0x6c, 0xb3),
+                    rgb(0x3d, 0x8f, 0x55),
+                    rgb(0x8e, 0x8a, 0x80),
+                ),
+                display: AMBER,
+                led: AMBER_LED,
+                ..light(rgb(0xee, 0xe9, 0xda), rgb(0x2a, 0x1c, 0x10), rgb(0x1c, 0x1b, 0x19))
+            },
+            // A modular's black panel with colour-coded sections: red, yellow, blue and green; blue LEDs.
+            PanelKind::Prism => Theme {
+                stripe: [
+                    rgb(0xd2, 0x3c, 0x2c),
+                    rgb(0xee, 0xc0, 0x34),
+                    rgb(0x2e, 0x7c, 0xd0),
+                    rgb(0x38, 0xa8, 0x66),
+                ],
+                keys: keys(
+                    rgb(0xd2, 0x3c, 0x2c),
+                    rgb(0x2e, 0x7c, 0xd0),
+                    rgb(0x38, 0xa8, 0x66),
+                    rgb(0xee, 0xc0, 0x34),
+                    rgb(0x3c, 0x3c, 0x3c),
+                ),
+                frame: Color32::from_rgba_unmultiplied(0x6f, 0xb4, 0xff, 85),
+                display: BLUE_LED,
+                led: rgb(0x5a, 0xa8, 0xff),
+                ..dark(rgb(0x10, 0x10, 0x11), rgb(0x05, 0x05, 0x05), rgb(0xf0, 0xf0, 0xf0))
+            },
+            // A grey '80s monosynth and its polyphonic cousin: blue and red keys, red LEDs.
+            PanelKind::Slate => Theme {
+                stripe: [
+                    rgb(0xc4, 0x3c, 0x2c),
+                    rgb(0xd8, 0x5c, 0x30),
+                    rgb(0x34, 0x6c, 0xbc),
+                    rgb(0xe4, 0xe2, 0xdc),
+                ],
+                keys: keys(
+                    rgb(0xd2, 0x3f, 0x2c),
+                    rgb(0xd8, 0x5c, 0x30),
+                    rgb(0x34, 0x6c, 0xbc),
+                    rgb(0xe8, 0xe6, 0xe0),
+                    rgb(0x2c, 0x2e, 0x31),
+                ),
+                ..dark(rgb(0x4a, 0x4c, 0x50), rgb(0x1c, 0x1d, 0x1f), rgb(0xf2, 0xf2, 0xf0))
+            },
+            // A black monosynth with gold legends and stripe; red LEDs.
+            PanelKind::Gold => Theme {
+                frame: Color32::from_rgba_unmultiplied(0xd8, 0xb4, 0x5a, 90),
+                stripe: [
+                    rgb(0x7a, 0x5a, 0x1e),
+                    rgb(0xb0, 0x8a, 0x36),
+                    rgb(0xd8, 0xb4, 0x5a),
+                    rgb(0xef, 0xd8, 0x90),
+                ],
+                keys: keys(
+                    rgb(0xc8, 0x3a, 0x26),
+                    rgb(0xc8, 0x96, 0x2f),
+                    rgb(0xe8, 0xc8, 0x60),
+                    rgb(0xec, 0xe4, 0xcc),
+                    rgb(0x3a, 0x36, 0x2c),
+                ),
+                pointer: rgb(0xef, 0xd8, 0x90),
+                ..dark(rgb(0x13, 0x12, 0x0f), rgb(0x06, 0x05, 0x04), rgb(0xe0, 0xbe, 0x66))
+            },
+            // A blue wavetable synth with white legends and a backlit LCD.
+            PanelKind::Cobalt => Theme {
+                stripe: [
+                    rgb(0x0f, 0x22, 0x46),
+                    rgb(0x3a, 0x64, 0xaa),
+                    rgb(0x8f, 0xb2, 0xe6),
+                    rgb(0xe8, 0xee, 0xf8),
+                ],
+                keys: keys(
+                    rgb(0xd8, 0x43, 0x2a),
+                    rgb(0xe8, 0x86, 0x2e),
+                    rgb(0xf0, 0xd0, 0x4a),
+                    rgb(0xe8, 0xee, 0xf8),
+                    rgb(0x1a, 0x2c, 0x50),
+                ),
+                display: BACKLIT_LCD,
+                ..dark(rgb(0x22, 0x40, 0x7a), rgb(0x08, 0x10, 0x20), rgb(0xf2, 0xf5, 0xfa))
+            },
+            // An '80s FM synth: dark brown body, membrane keys in mint and burgundy, a grey-green LCD.
+            PanelKind::Mint => Theme {
+                stripe: [
+                    rgb(0x8a, 0x2c, 0x38),
+                    rgb(0x5c, 0xc0, 0xa6),
+                    rgb(0xd9, 0xcc, 0xb0),
+                    rgb(0x8a, 0x2c, 0x38),
+                ],
+                keys: keys(
+                    rgb(0x9a, 0x2a, 0x36),
+                    rgb(0x9a, 0x2a, 0x36),
+                    rgb(0x5c, 0xc0, 0xa6),
+                    rgb(0xd9, 0xcc, 0xb0),
+                    rgb(0x4a, 0x40, 0x3a),
+                ),
+                display: GREEN_LCD,
+                ..dark(rgb(0x2a, 0x24, 0x20), rgb(0x0d, 0x0b, 0x0a), rgb(0xe6, 0xdc, 0xc0))
             },
         }
     }
 }
 
 // Things that look the same on every panel, as on real hardware.
-pub const LED: Color32 = rgb(0xff, 0x3a, 0x24);
-pub const LED_OFF: Color32 = rgb(0x3a, 0x16, 0x11);
 pub const LCD_BG: Color32 = rgb(0x11, 0x05, 0x04);
 pub const LCD_INK: Color32 = rgb(0xff, 0x5b, 0x36);
 pub const LCD_DIM: Color32 = rgb(0x4a, 0x17, 0x0e);

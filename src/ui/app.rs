@@ -567,6 +567,7 @@ impl DroneApp {
             cx.ui.painter(),
             Rect::from_min_size(cx.at(489.0, 53.0), Vec2::new(300.0, 54.0)),
             &[(self.patch.name.clone(), state.into()), line2],
+            &th,
         );
 
         // Patches
@@ -585,6 +586,7 @@ impl DroneApp {
             "presets",
             &shown,
             sel_idx,
+            &th,
         ) {
             if let Some(id) = ids.get(i).cloned() {
                 self.pick_preset(&id);
@@ -617,6 +619,7 @@ impl DroneApp {
             cx.ui.painter(),
             Rect::from_min_size(cx.at(1130.0, 52.0), Vec2::new(203.0, 36.0)),
             self.monitor.peaks_db,
+            &th,
         );
         cx.legend(1231.0, 98.0, "Output L / R");
         let v = self.loaded.master.volume;
@@ -638,7 +641,7 @@ impl DroneApp {
         let names: Vec<String> = PanelKind::ALL.iter().map(|k| k.name().to_string()).collect();
         let cur = PanelKind::ALL.iter().position(|k| *k == self.s.panel).unwrap_or(0);
         let rect = Rect::from_min_size(cx.at(1442.0, 74.0), Vec2::new(90.0, 26.0));
-        if let Some(i) = lcd_combo(cx.ui, rect, "panel-theme", &names, cur) {
+        if let Some(i) = lcd_combo(cx.ui, rect, "panel-theme", &names, cur, &th) {
             self.s.panel = PanelKind::ALL[i];
             self.touch(&format!("Panel {}", self.s.panel.name()), self.s.panel.blurb());
         }
@@ -886,11 +889,18 @@ impl DroneApp {
         cx.group_label(1270.0, 197.0, "Scope");
         cx.group_label(1586.0, 197.0, "Spectrum");
         let p = cx.ui.painter();
-        self.monitor
-            .draw_scope(p, Rect::from_min_max(cx.at(1252.0, 213.0), cx.at(1550.0, 398.0)));
+        self.monitor.draw_scope(
+            p,
+            Rect::from_min_max(cx.at(1252.0, 213.0), cx.at(1550.0, 398.0)),
+            &cx.th,
+        );
         let rate = self.audio.as_ref().map_or(48000.0, |a| a.rate);
-        self.monitor
-            .draw_spectrum(p, Rect::from_min_max(cx.at(1557.0, 213.0), cx.at(1856.0, 398.0)), rate);
+        self.monitor.draw_spectrum(
+            p,
+            Rect::from_min_max(cx.at(1557.0, 213.0), cx.at(1856.0, 398.0)),
+            rate,
+            &cx.th,
+        );
     }
 
     fn root_section(&mut self, cx: &mut Cx) {

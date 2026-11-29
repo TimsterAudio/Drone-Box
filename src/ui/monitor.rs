@@ -2,8 +2,8 @@
 //! levels. Fed from the audio thread's copy of the output.
 
 use super::theme::*;
-use super::widgets::text;
-use egui::{Align2, Color32, CornerRadius, Painter, Pos2, Rect, Shape, Stroke};
+use super::widgets::{display_glass, text};
+use egui::{Align2, Painter, Pos2, Rect, Shape, Stroke};
 use realfft::{RealFftPlanner, RealToComplex};
 use std::sync::Arc;
 
@@ -81,8 +81,9 @@ impl Monitor {
         }
     }
 
-    pub fn draw_scope(&self, p: &Painter, rect: Rect) {
-        screen(p, rect);
+    pub fn draw_scope(&self, p: &Painter, rect: Rect, th: &Theme) {
+        let d = th.display;
+        display_glass(p, rect, th);
         let mid = rect.center().y;
         for y in [
             rect.top() + rect.height() * 0.25,
@@ -91,7 +92,7 @@ impl Monitor {
         ] {
             p.line_segment(
                 [Pos2::new(rect.left(), y), Pos2::new(rect.right(), y)],
-                Stroke::new(1.0, LCD_DIM),
+                Stroke::new(1.0, d.dim),
             );
         }
         // Trigger on a rising zero crossing, so a steady drone stands still.
@@ -108,12 +109,13 @@ impl Monitor {
                 )
             })
             .collect();
-        p.add(Shape::line(pts.clone(), Stroke::new(3.0, LCD_GLOW.gamma_multiply(0.5))));
-        p.add(Shape::line(pts, Stroke::new(1.4, LCD_INK)));
+        p.add(Shape::line(pts.clone(), Stroke::new(3.0, d.glow.gamma_multiply(0.5))));
+        p.add(Shape::line(pts, Stroke::new(1.4, d.ink)));
     }
 
-    pub fn draw_spectrum(&self, p: &Painter, rect: Rect, rate: f64) {
-        screen(p, rect);
+    pub fn draw_spectrum(&self, p: &Painter, rect: Rect, rate: f64, th: &Theme) {
+        let d = th.display;
+        display_glass(p, rect, th);
         let (f0, f1) = (30.0f32, 18000.0f32);
         let x_of = |f: f32| rect.left() + rect.width() * (f / f0).ln() / (f1 / f0).ln();
         for (f, l) in [
@@ -129,7 +131,7 @@ impl Monitor {
             let x = x_of(f);
             p.line_segment(
                 [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(1.0, LCD_DIM),
+                Stroke::new(1.0, d.dim),
             );
             text(
                 p,
@@ -137,7 +139,7 @@ impl Monitor {
                 Align2::LEFT_BOTTOM,
                 l,
                 font(F_MONO, 10.0),
-                LCD_INK.gamma_multiply(0.45),
+                d.ink.gamma_multiply(0.45),
                 0.0,
             );
         }
@@ -164,14 +166,8 @@ impl Monitor {
                 Pos2::new(w[1].x, rect.bottom()),
                 Pos2::new(w[0].x, rect.bottom()),
             ];
-            p.add(Shape::convex_polygon(quad, LCD_INK.gamma_multiply(0.12), Stroke::NONE));
+            p.add(Shape::convex_polygon(quad, d.ink.gamma_multiply(0.12), Stroke::NONE));
         }
-        p.add(Shape::line(pts, Stroke::new(1.4, LCD_INK)));
+        p.add(Shape::line(pts, Stroke::new(1.4, d.ink)));
     }
-}
-
-/// An LED screen: dark red glass in a black bezel.
-fn screen(p: &Painter, rect: Rect) {
-    p.rect_filled(rect.expand(2.0), CornerRadius::same(3), Color32::BLACK);
-    p.rect_filled(rect, CornerRadius::same(2), LCD_BG);
 }

@@ -6,7 +6,9 @@
 
 pub mod dsp;
 pub mod engine;
+pub mod expr;
 pub mod golden;
+pub mod keys;
 pub mod patch;
 
 pub use engine::{Engine, Params};

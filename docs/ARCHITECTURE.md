@@ -8,7 +8,9 @@ How the native Drone Box is put together. The browser version's own notes are in
 |---|---|
 | `crates/drone-core/` | The sound and the patch format. Plain Rust: no UI, no audio devices. |
 | `crates/drone-core/src/patch.rs` | The patch (`Patch`), loading any JSON the browser's way, the factory patches, Random |
-| `crates/drone-core/src/engine.rs` | The engine: `Params`, `Engine::set_params / play / stop / set_solo / set_reverb / tick` |
+| `crates/drone-core/src/engine.rs` | The engine: `Params`, `Engine::set_params / play / stop / set_solo / set_reverb / set_expr / key_on / key_move / key_off / tick` |
+| `crates/drone-core/src/keys.rs` | The Keys synth: four voices (osc → drive → biquad / ladder → pressure → envelope → pan) and its LFO |
+| `crates/drone-core/src/expr.rs` | The expression plates' offsets: their layout (`ExprVals`) and the browser's key names |
 | `crates/drone-core/src/dsp/` | Building blocks: wavetables and the oscillator, noise, biquad (Web Audio's formulas), ladder, LFO, delay line, convolver (the reverb), compressor (the limiter), `Smooth`, random generators |
 | `crates/drone-core/src/golden.rs` | Offline renders and their analysis, matching `browser/tests/golden.js` |
 | `crates/drone-core/tests/golden.rs` | The golden-render test, against `tests/golden.json` |
@@ -17,6 +19,7 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `src/ui/controls.rs` | Knobs, faders and LED-key rows bound to patch values, with legends and readouts |
 | `src/ui/widgets.rs`, `theme.rs` | The panel hardware and colours, shared with EQ Box |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |
+| `src/ui/perf.rs` | The Play view's Performance block: the plates and the Keys, their drawing, and mouse, touch and keyboard playing |
 | `browser/` | The browser version (fixes only) and its tests |
 
 ## Signal flow
@@ -37,13 +40,15 @@ noise → level → pan ───┴ bus (×0.22) → filter (biquad or ladder, 
 - **Delay:** Chromium delays a feedback loop by one 128-sample render quantum, so the browser's echoes repeat every *time + 128 samples*. The engine keeps that (`LOOP_QUANTUM`), so echoes fall in the same places.
 - **Reverb:** the browser's generated impulse (noise that darkens as it decays), normalised as Web Audio's ConvolverNode does it, through a zero-latency partitioned convolver. The first 128 samples are convolved directly; levels of 128 to 16384-sample blocks cover the rest. The longest level's work is spread over the next block, so there are no CPU spikes. A new decay builds a new convolver on a worker thread (200 ms after the knob stops), which is swapped in whole.
 - **Limiter:** the static curve and make-up gain of Chromium's DynamicsCompressor (threshold −6 dB, knee 6, ratio 12), with a simple attack/release envelope.
-- **Gating:** oscillators and the ladder run only while the drone plays or fades out; the convolver skips its work once its input has been silent for longer than the impulse.
+- **Gating:** oscillators and the ladder run only while the drone plays or fades out; the convolver skips its work once its input has been silent for longer than the impulse. A Keys voice runs only while its note is held or releasing.
+- **The Keys** join after the swell, so they sound with the drone stopped; they feed the delay and the reverb with the drone, and go straight to the mix. Each voice: wavetable → drive (Web Audio's waveshaper curve, tanh(4x)) → biquad and ladder, crossfaded → pressure → envelope; one Keys LFO moves every voice's pitch and filter, and the shared tremolo. A note takes a free voice or steals the oldest (gliding from where it was). The panel keeps the notes: which are held, latched or waiting for a voice, and which come back when one frees up, as the browser does; the engine reports which ids have voices (`Shared::key_voices`).
+- **The plates** don't change the patch: the panel works out every plate's offsets (`perf.rs`, the browser's `exprContrib`) and sends them as one `ExprVals`; the engine glides each offset with its own time constant and adds it to the drone's parameters (clamped to their ranges, as Web Audio does).
 
 ## Panel and engine
 
 The panel owns the `Patch`. Each frame it draws the controls (which change the patch), builds `Params::from_patch()` and sends `Cmd::Params` if anything changed. Loading a patch sends `Cmd::Params(.., true)`, so pitches jump instead of gliding while the drone is stopped, and clears Solo.
 
-Commands go through a lock-free `rtrb` queue into the output callback, which applies them before computing the next buffer. Nothing in the callback allocates or frees: `Params` is plain data, a new reverb arrives already built, and the old one goes back through the garbage queue.
+Playing sends `Cmd::KeyOn / KeyMove / KeyOff` and `Cmd::Expr`. Commands go through a lock-free `rtrb` queue into the output callback, which applies them before computing the next buffer. Nothing in the callback allocates or frees: `Params` is plain data, a new reverb arrives already built, and the old one goes back through the garbage queue.
 
 The callback copies its output into a third queue for the Monitor, and raises the per-channel peaks in `Shared` for the meters.
 
@@ -51,7 +56,7 @@ The callback copies its output into a third queue for the Monitor, and raises th
 
 The same JSON as the browser version (see `browser/docs/ARCHITECTURE.md`, "Patch format"). `Patch::from_value()` follows the browser's `normalize()` exactly: it merges whatever comes in onto `default_value()` field by field, only where the type matches, checks sequencer patterns with `clean_pattern()` and clamps Keys tuning. So patches from any browser version, partial files and damaged files all load.
 
-`keys`, `expr` and `seq` aren't played yet (steps 2 and 3), but they're checked, kept and saved, so a patch makes the round trip between the browser and native versions without losing anything.
+The engine's `Params` take what they need from `keys` (`KeysParams`); octave, scale and tuning only change the pitches the panel sends. `seq` isn't played yet (step 3), but it's checked, kept and saved, so a patch makes the round trip between the browser and native versions without losing anything.
 
 ## Saving
 
@@ -60,7 +65,7 @@ eframe's storage (`app.ron` in the user's data folder: `~/.local/share/drone-box
 ## Testing
 
 - `cargo test --workspace`: patch loading and saving, the DSP blocks (biquad responses, convolver against direct convolution, wavetables, the mulberry32 generator against JavaScript), the engine (play / stop / fade, mute and solo, extreme and random settings stay finite and bounded), and the golden renders.
-- **Golden renders:** `browser/tests/golden.js` renders each factory patch for 16 s in the browser's real engine, offline, with drift off, oscillators starting at phase 0 and the reverb impulse from a seeded mulberry32. It writes the loudness and third-octave spectrum (10–16 s) to `crates/drone-core/tests/golden.json`. The Rust test renders the same way and must match within 1 dB of loudness and 3 dB per band. Regenerate the reference only if the browser version's sound changes on purpose.
+- **Golden renders:** `browser/tests/golden.js` renders each factory patch, and some Keys and plate scenarios, for 16 s in the browser's real engine, offline, with drift off, oscillators starting at phase 0 and the reverb impulse from a seeded mulberry32. Each case is rendered three times; it writes the mean loudness and third-octave spectrum (10–16 s), and how far the runs were apart, to `crates/drone-core/tests/golden.json`, with each scenario's full patch, notes and plate offsets. The Rust tests render the same way and must match within 1 dB of loudness and 3 dB per band, plus the browser's own spread (only Metallic FM's feedback ring varies). Regenerate the reference only if the browser version's sound changes on purpose.
 - `cargo run --release -p drone-core --example variants -- file.json` renders the Init patch with changes and prints each one's loudness, for comparing parts of the engine with the browser.
 - **Screenshots** (no display needed):
   ```sh

@@ -98,7 +98,8 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
 - **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)
-- **Views to come** (steps 2 and 3 of "Going native"): **View › Play** adds the Performance block (sequencer, expression plates, Keys) under row 3, and **View › Perform** floats it in its own always-on-top window. Until then there is only the Panel view, so the View switch isn't shown.
+- **View › Play** adds the **Performance** block under row 3: the expression plates and the Keys (the sequencer joins them in step 3), switched by the Expression and Keys tabs on its top edge (at least one stays on). A **Controls** tab (first on that edge) hides row 3 for room; it's a choice, never the default. The Play view is taller than 900 (about 1,430 with everything shown), and scales to fit the window like the Panel view.
+- **Coming in step 3:** **View › Perform**, which floats the Performance block in its own always-on-top window, and the Seq tab.
 - Each oscillator strip has a 2-column grid of small knobs: Wave and Octave, Interval and Detune, Pan and Drift, Fold and FM. A tall Level fader runs beside them, as tall as the grid.
 - **Devices:** desktops and laptops, Windows and Linux.
 
@@ -116,9 +117,9 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
   - otherwise 1% for linear controls (levels, amounts, pan)
   - otherwise 3 significant figures for log controls (Cutoff, Reso, Glide, Rate, times)
 
-## Coming in steps 2 and 3
+## Performance block
 
-These sections describe the browser version's Keys, plates, sequencer and windows. They are the design to follow when they're ported; the native panel doesn't have them yet.
+The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`). The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme. The sequencer and the windows are still to come (step 3), and follow the browser's design when they're ported.
 
 ### Keys
 
@@ -134,7 +135,7 @@ These sections describe the browser version's Keys, plates, sequencer and window
 - Each plate shows its name and (for oscillators) its interval at the top. Readouts sit above the two chips at the foot: ↕ for height, ↔ for sideways. A chip opens the browser's own list. A dotted chip has only one choice.
 - While played: an amber glow up to the height, a white dot under the finger, and a faint vertical line through it. A held plate (Hold) lights its corner LED.
 - The bank's controls sit on the left in a compact block: Swell and Clear (single LED buttons), Release (Spring / Hold), Attack and Return knobs.
-- **Keys / Expression / Both** are tabs on the top edge of the Performance block, next to its Window tab. The same tabs travel with it into the Performance window.
+- A chip opens a small menu of what that axis can play. A dotted chip (one choice) doesn't open.
 
 ### Sequencer
 

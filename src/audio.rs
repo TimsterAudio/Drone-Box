@@ -8,6 +8,8 @@
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use cpal::{BufferSize, FromSample, HostId, SampleFormat, SizedSample, StreamConfig};
 use drone_core::dsp::convolver::Convolver;
+use drone_core::expr::ExprVals;
+use drone_core::keys::MAX_VOICES;
 use drone_core::{Engine, Params};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
@@ -23,12 +25,33 @@ pub enum Cmd {
     Stop,
     Solo(u8),
     Reverb(Box<Convolver>),
+    /// Keys: start (or re-press) a note.
+    KeyOn {
+        id: u32,
+        hz: f64,
+        p: f64,
+    },
+    /// Keys: slide a held note (a new pitch, if it moved) and change its pressure.
+    KeyMove {
+        id: u32,
+        hz: Option<f64>,
+        p: f64,
+    },
+    KeyOff(u32),
+    KeysAllOff,
+    /// The expression plates' offsets.
+    Expr(ExprVals),
 }
 
 /// State the audio thread shares with the panel.
 #[derive(Default)]
 pub struct Shared {
+    /// The drone plays or is fading out.
     pub sounding: AtomicBool,
+    /// The drone or the Keys are sounding.
+    pub busy: AtomicBool,
+    /// The Keys notes that have a voice (0: none).
+    key_voices: [AtomicU32; MAX_VOICES],
     peak: [AtomicU32; 2],
     pub callbacks: AtomicU64,
 }
@@ -37,6 +60,11 @@ impl Shared {
     /// The highest peak per channel since the last call.
     pub fn take_peaks(&self) -> [f32; 2] {
         [0, 1].map(|c| f32::from_bits(self.peak[c].swap(0, Relaxed)))
+    }
+
+    /// The ids of the Keys notes that have a voice.
+    pub fn key_voices(&self) -> [u32; MAX_VOICES] {
+        [0, 1, 2, 3].map(|i| self.key_voices[i].load(Relaxed))
     }
 
     fn raise_peak(&self, c: usize, v: f32) {
@@ -301,6 +329,11 @@ where
                     Cmd::Play => engine.play(),
                     Cmd::Stop => engine.stop(),
                     Cmd::Solo(m) => engine.set_solo(m),
+                    Cmd::KeyOn { id, hz, p } => engine.key_on(id, hz, p),
+                    Cmd::KeyMove { id, hz, p } => engine.key_move(id, hz, p),
+                    Cmd::KeyOff(id) => engine.key_off(id),
+                    Cmd::KeysAllOff => engine.keys_all_off(),
+                    Cmd::Expr(e) => engine.set_expr(&e),
                     Cmd::Reverb(r) => {
                         if let Some(old) = engine.set_reverb(r) {
                             // Hand it back to be freed off this thread. (The queue has room: the panel
@@ -336,6 +369,10 @@ where
             shared.raise_peak(0, pl);
             shared.raise_peak(1, pr);
             shared.sounding.store(engine.sounding(), Relaxed);
+            shared.busy.store(engine.busy(), Relaxed);
+            for (slot, id) in shared.key_voices.iter().zip(engine.key_voices()) {
+                slot.store(id.unwrap_or(0), Relaxed);
+            }
             shared.callbacks.fetch_add(1, Relaxed);
         },
         on_error,

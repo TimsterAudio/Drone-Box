@@ -5,6 +5,7 @@
  "patches": {
   "Tanpura Fifths": {
    "rms_db": -17.97,
+   "rms_spread": 0,
    "bands_db": [
     29.58,
     15,
@@ -29,14 +30,44 @@
     -8.83,
     -18.15,
     -29.12,
-    -86.6,
-    -90.06,
-    -90.74,
-    -92.04
+    -86.62,
+    -90.11,
+    -90.8,
+    -92.11
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.01,
+    0.02,
+    0.06,
+    0.09
    ]
   },
   "Dark Cathedral": {
    "rms_db": -19.24,
+   "rms_spread": 0,
    "bands_db": [
     14.38,
     44.18,
@@ -64,11 +95,41 @@
     -40.89,
     -50.82,
     -60.79,
-    -91.47
+    -91.49
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.06
    ]
   },
   "Beating Sines": {
    "rms_db": -18.11,
+   "rms_spread": 0,
    "bands_db": [
     -25.9,
     -15.86,
@@ -84,23 +145,53 @@
     -65.39,
     -72.38,
     -78.55,
-    -83.93,
-    -87.6,
-    -89.8,
-    -90.77,
-    -95.78,
-    -99.56,
-    -99.04,
-    -100.26,
-    -99.35,
-    -98.33,
-    -97.39,
-    -88.97,
-    -98.25
+    -83.94,
+    -87.61,
+    -89.81,
+    -90.74,
+    -95.77,
+    -99.5,
+    -99.07,
+    -100.2,
+    -99.36,
+    -98.3,
+    -97.37,
+    -88.96,
+    -98.24
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.01,
+    0,
+    0,
+    0.01,
+    0.05,
+    0.03,
+    0.04,
+    0.04,
+    0.11,
+    0.02,
+    0.09,
+    0.02,
+    0.03
    ]
   },
   "Harmonic Seventh": {
    "rms_db": -19.1,
+   "rms_spread": 0,
    "bands_db": [
     43.54,
     23.44,
@@ -129,10 +220,40 @@
     -34.9,
     -46.85,
     -59.72
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
    ]
   },
   "Folded Fifths": {
    "rms_db": -18.24,
+   "rms_spread": 0,
    "bands_db": [
     21.12,
     34.73,
@@ -161,74 +282,164 @@
     -57.08,
     -66.8,
     -83.3
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.01
    ]
   },
   "Metallic FM": {
-   "rms_db": -20.13,
+   "rms_db": -20.19,
+   "rms_spread": 0.4,
    "bands_db": [
-    19.51,
-    38.93,
-    46.31,
-    46.3,
-    29.66,
-    40.04,
-    40.38,
-    32.21,
-    32.2,
-    29.45,
     19.34,
+    38.44,
+    46.33,
+    46.37,
+    28.74,
+    39.54,
+    40.37,
+    32.86,
+    31,
+    29.92,
+    19.29,
     10.68,
-    -10.21,
-    -33.17,
-    -53.83,
-    -68.62,
-    -69.74,
-    -71.3,
-    -72.32,
-    -73.49,
-    -74.64,
-    -75.7,
-    -76.06,
-    -77.92,
-    -78.74,
-    -79.45,
-    -79.89
+    -10.39,
+    -33.14,
+    -53.85,
+    -69.2,
+    -70.36,
+    -71.92,
+    -72.94,
+    -74.1,
+    -75.25,
+    -76.32,
+    -76.56,
+    -78.54,
+    -79.36,
+    -80.07,
+    -80.49
+   ],
+   "bands_spread": [
+    0.04,
+    0,
+    0.54,
+    0.57,
+    0.65,
+    0.44,
+    0.02,
+    0,
+    0.01,
+    0.1,
+    0.15,
+    0.06,
+    0.21,
+    0.03,
+    0.02,
+    0.6,
+    0.65,
+    0.63,
+    0.61,
+    0.6,
+    0.6,
+    0.6,
+    0.49,
+    0.58,
+    0.59,
+    0.59,
+    0.6
    ]
   },
   "Ladder Wind": {
-   "rms_db": -20.35,
+   "rms_db": -20.31,
+   "rms_spread": 0.04,
    "bands_db": [
-    22.81,
-    43.89,
-    42.39,
-    40.81,
-    33.53,
-    24.95,
-    30.65,
-    25.46,
-    29.01,
-    26.9,
-    25.64,
-    25.63,
-    30.14,
-    29.89,
-    29.58,
-    29.69,
-    29.46,
-    27.6,
-    18.85,
-    9.11,
-    1.86,
-    -5.65,
-    -12.88,
-    -20.06,
-    -27.02,
-    -33.55,
-    -39.02
+    21.39,
+    43.96,
+    42.45,
+    40.85,
+    33.68,
+    25.31,
+    30.85,
+    25.38,
+    29.04,
+    26.71,
+    25.79,
+    25.84,
+    29.61,
+    30.33,
+    29.9,
+    29.56,
+    29.51,
+    27.55,
+    18.9,
+    9.42,
+    1.97,
+    -5.63,
+    -12.92,
+    -20.11,
+    -26.97,
+    -33.46,
+    -39.07
+   ],
+   "bands_spread": [
+    0.4,
+    0.06,
+    0.08,
+    0.03,
+    0.18,
+    0.37,
+    0.08,
+    0.48,
+    0.23,
+    0.11,
+    0.21,
+    0.7,
+    0.27,
+    0.49,
+    0.16,
+    0.32,
+    0.21,
+    0.28,
+    0.1,
+    0.42,
+    0.18,
+    0.02,
+    0.26,
+    0.13,
+    0.04,
+    0.08,
+    0.15
    ]
   },
   "Init": {
    "rms_db": -22.72,
+   "rms_spread": 0,
    "bands_db": [
     -6.28,
     12.68,
@@ -241,7 +452,7 @@
     -49.34,
     -56.02,
     -62.39,
-    -68.07,
+    -68.08,
     -73.23,
     -77.55,
     -81.01,
@@ -249,15 +460,1919 @@
     -85.3,
     -86.33,
     -87.7,
-    -89.67,
-    -92.2,
-    -94.21,
-    -95.94,
-    -97.55,
+    -89.66,
+    -92.19,
+    -94.19,
+    -95.9,
+    -97.5,
     -89.73,
-    -100.39,
-    -100.91
+    -100.22,
+    -100.67
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.01,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.01,
+    0.02,
+    0.03,
+    0.06,
+    0.08,
+    0,
+    0.26,
+    0.36
    ]
   }
- }
+ },
+ "scenarios": [
+  {
+   "name": "Keys: triangle",
+   "play": false,
+   "patch": {
+    "name": "Init",
+    "root": {
+     "note": 0,
+     "octave": 2,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.7,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "lowpass",
+     "cutoff": 4000,
+     "q": 0.7,
+     "drive": 0
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.08,
+      "depth": 0.25
+     },
+     {
+      "target": "pan",
+      "shape": "sine",
+      "rate": 0.05,
+      "depth": 0.4
+     }
+    ],
+    "env": {
+     "attack": 4,
+     "release": 6
+    },
+    "delay": {
+     "time": 0.6,
+     "feedback": 0.35,
+     "tone": 3000,
+     "mix": 0.15
+    },
+    "reverb": {
+     "decay": 5,
+     "mix": 0.35
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "triangle",
+     "octave": 2,
+     "scale": "all",
+     "glide": 0.15,
+     "vibrato": 0.1,
+     "tone": 0.6,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0,
+     "pressure": "both",
+     "latch": false,
+     "voices": 4,
+     "filter": "lowpass",
+     "reso": 0.7,
+     "drive": 0,
+     "lfoShape": "sine",
+     "lfoRate": 5.5,
+     "lfoFilter": 0,
+     "lfoLevel": 0,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [
+    {
+     "hz": 261.6255653005986,
+     "p": 0.8,
+     "at": 0.1
+    },
+    {
+     "hz": 392.43834795089793,
+     "p": 0.5,
+     "at": 0.1
+    }
+   ],
+   "expr": {},
+   "rms_db": -22.49,
+   "rms_spread": 0,
+   "bands_db": [
+    -60.75,
+    -56.88,
+    -53.42,
+    -51.1,
+    -46.65,
+    -40.78,
+    -32.18,
+    -13.31,
+    45.87,
+    -3.02,
+    44.94,
+    -45.25,
+    -57.15,
+    27.92,
+    -47.57,
+    25.82,
+    -32.67,
+    18.43,
+    10.76,
+    7.69,
+    1.16,
+    -4.79,
+    -10.77,
+    -19.94,
+    -28.21,
+    -46.42,
+    -57.72
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Keys: ladder, drive, LFO",
+   "play": false,
+   "patch": {
+    "name": "Init",
+    "root": {
+     "note": 0,
+     "octave": 2,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.7,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "lowpass",
+     "cutoff": 4000,
+     "q": 0.7,
+     "drive": 0
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.08,
+      "depth": 0.25
+     },
+     {
+      "target": "pan",
+      "shape": "sine",
+      "rate": 0.05,
+      "depth": 0.4
+     }
+    ],
+    "env": {
+     "attack": 4,
+     "release": 6
+    },
+    "delay": {
+     "time": 0.6,
+     "feedback": 0.35,
+     "tone": 3000,
+     "mix": 0.15
+    },
+    "reverb": {
+     "decay": 5,
+     "mix": 0.35
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "sawtooth",
+     "octave": 2,
+     "scale": "all",
+     "glide": 0.15,
+     "vibrato": 0.3,
+     "tone": 0.5,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0,
+     "pressure": "both",
+     "latch": false,
+     "voices": 4,
+     "filter": "ladder",
+     "reso": 8,
+     "drive": 0.5,
+     "lfoShape": "triangle",
+     "lfoRate": 3,
+     "lfoFilter": 0.4,
+     "lfoLevel": 0.3,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [
+    {
+     "hz": 327.0319566257483,
+     "p": 0.9,
+     "at": 0.1
+    },
+    {
+     "hz": 436.0426088343311,
+     "p": 0.3,
+     "at": 0.1
+    },
+    {
+     "hz": 523.2511306011972,
+     "p": 0.6,
+     "at": 0.1
+    }
+   ],
+   "expr": {},
+   "rms_db": -24.46,
+   "rms_spread": 0,
+   "bands_db": [
+    -15.85,
+    -11.87,
+    -10.73,
+    -10.15,
+    -8.96,
+    -8.45,
+    -7.95,
+    -6.67,
+    -5.59,
+    44.32,
+    32.59,
+    38.58,
+    32.52,
+    21.23,
+    29.16,
+    24.36,
+    25.28,
+    23.13,
+    22.47,
+    20.24,
+    17.2,
+    13.8,
+    9.37,
+    5.16,
+    -1.7,
+    -7.87,
+    -19.67
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Keys: mono band-pass",
+   "play": false,
+   "patch": {
+    "name": "Init",
+    "root": {
+     "note": 0,
+     "octave": 2,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.7,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "lowpass",
+     "cutoff": 4000,
+     "q": 0.7,
+     "drive": 0
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.08,
+      "depth": 0.25
+     },
+     {
+      "target": "pan",
+      "shape": "sine",
+      "rate": 0.05,
+      "depth": 0.4
+     }
+    ],
+    "env": {
+     "attack": 4,
+     "release": 6
+    },
+    "delay": {
+     "time": 0.6,
+     "feedback": 0.35,
+     "tone": 3000,
+     "mix": 0.15
+    },
+    "reverb": {
+     "decay": 5,
+     "mix": 0.35
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "square",
+     "octave": 2,
+     "scale": "all",
+     "glide": 0.5,
+     "vibrato": 0.1,
+     "tone": 0.6,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0,
+     "pressure": "tone",
+     "latch": false,
+     "voices": 1,
+     "filter": "bandpass",
+     "reso": 3,
+     "drive": 0.3,
+     "lfoShape": "sine",
+     "lfoRate": 5.5,
+     "lfoFilter": 0,
+     "lfoLevel": 0,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [
+    {
+     "hz": 261.6255653005986,
+     "p": 0.7,
+     "at": 0.1
+    },
+    {
+     "hz": 392.43834795089793,
+     "p": 0.7,
+     "at": 2
+    }
+   ],
+   "expr": {},
+   "rms_db": -34.98,
+   "rms_spread": 0,
+   "bands_db": [
+    -115.72,
+    -111.9,
+    -109.24,
+    -107.35,
+    -103.94,
+    -101.1,
+    -97.36,
+    -91.06,
+    -80.85,
+    -53.95,
+    23.94,
+    -67.87,
+    -85.94,
+    -82.18,
+    -49.11,
+    23.19,
+    -70.25,
+    25.32,
+    30.4,
+    32,
+    25.35,
+    20.17,
+    17.7,
+    11.73,
+    5.47,
+    0.3,
+    -5.47
+   ],
+   "bands_spread": [
+    0.01,
+    0,
+    0,
+    0.01,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Keys: high-pass over the drone",
+   "play": true,
+   "patch": {
+    "name": "Tanpura Fifths",
+    "root": {
+     "note": 0,
+     "octave": 2,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.7,
+      "pan": -0.2,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "3/2",
+      "oct": 0,
+      "detune": 1.5,
+      "level": 0.5,
+      "pan": 0.25,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "1/1",
+      "oct": 1,
+      "detune": 3,
+      "level": 0.35,
+      "pan": 0.4,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": -1,
+      "detune": 0,
+      "level": 0.55,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "5/4",
+      "oct": 1,
+      "detune": -2,
+      "level": 0.12,
+      "pan": -0.5,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "hollow",
+      "ratio": "3/2",
+      "oct": 1,
+      "detune": -1,
+      "level": 0.15,
+      "pan": 0.6,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "lowpass",
+     "cutoff": 1800,
+     "q": 1.2,
+     "drive": 0
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.07,
+      "depth": 0.3
+     },
+     {
+      "target": "pan",
+      "shape": "triangle",
+      "rate": 0.03,
+      "depth": 0.5
+     }
+    ],
+    "env": {
+     "attack": 6,
+     "release": 8
+    },
+    "delay": {
+     "time": 0.45,
+     "feedback": 0.4,
+     "tone": 2500,
+     "mix": 0.2
+    },
+    "reverb": {
+     "decay": 6,
+     "mix": 0.45
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "warm",
+     "octave": 3,
+     "scale": "all",
+     "glide": 0.15,
+     "vibrato": 0.1,
+     "tone": 0.4,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0.5,
+     "pressure": "level",
+     "latch": false,
+     "voices": 4,
+     "filter": "highpass",
+     "reso": 0.7,
+     "drive": 0,
+     "lfoShape": "sine",
+     "lfoRate": 5.5,
+     "lfoFilter": 0,
+     "lfoLevel": 0,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [
+    {
+     "hz": 627.9013567214366,
+     "p": 0.6,
+     "at": 0.1
+    },
+    {
+     "hz": 915.6894785520951,
+     "p": 0.9,
+     "at": 0.1
+    }
+   ],
+   "expr": {},
+   "rms_db": -16.82,
+   "rms_spread": 0,
+   "bands_db": [
+    29.58,
+    15,
+    47.74,
+    21.95,
+    46.21,
+    47.55,
+    32.32,
+    35.63,
+    35.46,
+    31.03,
+    31.97,
+    26.63,
+    37.8,
+    26.37,
+    45.96,
+    34.26,
+    13.05,
+    39.12,
+    32.51,
+    24.18,
+    31.59,
+    28.04,
+    20.05,
+    21.02,
+    15.09,
+    8.51,
+    5.28
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Plates: Tanpura",
+   "play": true,
+   "patch": {
+    "name": "Tanpura Fifths",
+    "root": {
+     "note": 0,
+     "octave": 2,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.7,
+      "pan": -0.2,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "3/2",
+      "oct": 0,
+      "detune": 1.5,
+      "level": 0.5,
+      "pan": 0.25,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "1/1",
+      "oct": 1,
+      "detune": 3,
+      "level": 0.35,
+      "pan": 0.4,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": -1,
+      "detune": 0,
+      "level": 0.55,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "5/4",
+      "oct": 1,
+      "detune": -2,
+      "level": 0.12,
+      "pan": -0.5,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "hollow",
+      "ratio": "3/2",
+      "oct": 1,
+      "detune": -1,
+      "level": 0.15,
+      "pan": 0.6,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "lowpass",
+     "cutoff": 1800,
+     "q": 1.2,
+     "drive": 0
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.07,
+      "depth": 0.3
+     },
+     {
+      "target": "pan",
+      "shape": "triangle",
+      "rate": 0.03,
+      "depth": 0.5
+     }
+    ],
+    "env": {
+     "attack": 6,
+     "release": 8
+    },
+    "delay": {
+     "time": 0.45,
+     "feedback": 0.4,
+     "tone": 2500,
+     "mix": 0.2
+    },
+    "reverb": {
+     "decay": 6,
+     "mix": 0.45
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "triangle",
+     "octave": 2,
+     "scale": "all",
+     "glide": 0.15,
+     "vibrato": 0.1,
+     "tone": 0.6,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0,
+     "pressure": "both",
+     "latch": false,
+     "voices": 4,
+     "filter": "lowpass",
+     "reso": 0.7,
+     "drive": 0,
+     "lfoShape": "sine",
+     "lfoRate": 5.5,
+     "lfoFilter": 0,
+     "lfoLevel": 0,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [],
+   "expr": {
+    "o0.fold": 0.5,
+    "o1.level": 0.3,
+    "o2.fm": 1.2,
+    "o3.det": 20,
+    "o4.pan": -0.6,
+    "o5.level": 0.5,
+    "f.cut": 1500,
+    "f.res": 3,
+    "sp.dly": 0.4,
+    "sp.rev": 0.5,
+    "sp.dry": -0.3,
+    "sp.fb": 0.2
+   },
+   "rms_db": -11.14,
+   "rms_spread": 0.05,
+   "bands_db": [
+    43.73,
+    24.6,
+    29.5,
+    26.11,
+    52.16,
+    47.39,
+    35.14,
+    48.97,
+    48.51,
+    34.02,
+    37.63,
+    36.84,
+    35.97,
+    29.92,
+    36.09,
+    38.16,
+    36.85,
+    35.99,
+    31.98,
+    27.64,
+    21.84,
+    15.61,
+    8.35,
+    -0.72,
+    -15.93,
+    -47.26,
+    -68.49
+   ],
+   "bands_spread": [
+    0.07,
+    0.09,
+    0.11,
+    0.01,
+    0,
+    0.08,
+    0.09,
+    0.06,
+    0.01,
+    0.04,
+    0.01,
+    0.08,
+    0.01,
+    0.01,
+    0.02,
+    0,
+    0.01,
+    0.01,
+    0.01,
+    0,
+    0.02,
+    0.03,
+    0.05,
+    0.04,
+    0.03,
+    0.02,
+    0.04
+   ]
+  },
+  {
+   "name": "Plates: ladder",
+   "play": true,
+   "patch": {
+    "name": "Folded Fifths",
+    "root": {
+     "note": 7,
+     "octave": 1,
+     "a4": 440,
+     "glide": 0.5
+    },
+    "oscs": [
+     {
+      "on": true,
+      "wave": "triangle",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.55,
+      "pan": -0.2,
+      "drift": 0,
+      "fold": 0.35,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "triangle",
+      "ratio": "3/2",
+      "oct": 0,
+      "detune": 2,
+      "level": 0.4,
+      "pan": 0.3,
+      "drift": 0,
+      "fold": 0.3,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 1,
+      "detune": -1,
+      "level": 0.3,
+      "pan": -0.5,
+      "drift": 0,
+      "fold": 0.5,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "warm",
+      "ratio": "1/1",
+      "oct": -1,
+      "detune": 0,
+      "level": 0.45,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     },
+     {
+      "on": true,
+      "wave": "sine",
+      "ratio": "3/2",
+      "oct": 1,
+      "detune": 1,
+      "level": 0.15,
+      "pan": 0.6,
+      "drift": 0,
+      "fold": 0.6,
+      "fm": 0
+     },
+     {
+      "on": false,
+      "wave": "sine",
+      "ratio": "1/1",
+      "oct": 0,
+      "detune": 0,
+      "level": 0.5,
+      "pan": 0,
+      "drift": 0,
+      "fold": 0,
+      "fm": 0
+     }
+    ],
+    "noise": {
+     "color": "pink",
+     "level": 0,
+     "pan": 0
+    },
+    "filter": {
+     "type": "ladder",
+     "cutoff": 2200,
+     "q": 2,
+     "drive": 0.2
+    },
+    "lfos": [
+     {
+      "target": "filter",
+      "shape": "sine",
+      "rate": 0.04,
+      "depth": 0.35
+     },
+     {
+      "target": "pan",
+      "shape": "sine",
+      "rate": 0.05,
+      "depth": 0.5
+     }
+    ],
+    "env": {
+     "attack": 5,
+     "release": 7
+    },
+    "delay": {
+     "time": 0.6,
+     "feedback": 0.35,
+     "tone": 2200,
+     "mix": 0.15
+    },
+    "reverb": {
+     "decay": 7,
+     "mix": 0.45
+    },
+    "master": {
+     "volume": 0.7
+    },
+    "keys": {
+     "wave": "triangle",
+     "octave": 2,
+     "scale": "all",
+     "glide": 0.15,
+     "vibrato": 0.1,
+     "tone": 0.6,
+     "attack": 0.05,
+     "release": 1.5,
+     "level": 0.6,
+     "pan": 0,
+     "pressure": "both",
+     "latch": false,
+     "voices": 4,
+     "filter": "lowpass",
+     "reso": 0.7,
+     "drive": 0,
+     "lfoShape": "sine",
+     "lfoRate": 5.5,
+     "lfoFilter": 0,
+     "lfoLevel": 0,
+     "tune": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "expr": {
+     "release": "spring",
+     "attack": 0.3,
+     "ret": 1.5,
+     "swell": true,
+     "plates": [
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "fold",
+       "x": "bend"
+      },
+      {
+       "y": "cut",
+       "x": "res"
+      },
+      {
+       "y": "throw",
+       "x": "bal"
+      },
+      {
+       "y": "bloom",
+       "x": "off"
+      }
+     ]
+    },
+    "seq": {
+     "mode": "tempo",
+     "bpm": 80,
+     "chain": false,
+     "quant": "16",
+     "pat": 0,
+     "patterns": [
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      },
+      {
+       "len": 16,
+       "notes": [],
+       "lanes": {}
+      }
+     ]
+    }
+   },
+   "notes": [],
+   "expr": {
+    "f.cut": 1800,
+    "f.lres": 0.3,
+    "o5.level": 0.6,
+    "o0.det": -30
+   },
+   "rms_db": -18.93,
+   "rms_spread": 0,
+   "bands_db": [
+    35.18,
+    48.49,
+    29.79,
+    26.92,
+    22.13,
+    42.74,
+    45,
+    38.66,
+    29.6,
+    33.01,
+    31.04,
+    37.8,
+    33.59,
+    28.84,
+    32.73,
+    28.18,
+    12.82,
+    -0.35,
+    -0.91,
+    -3.53,
+    -6.28,
+    -9.49,
+    -13.88,
+    -20.33,
+    -25.42,
+    -31.27,
+    -42.71
+   ],
+   "bands_spread": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0.05
+   ]
+  }
+ ]
 }

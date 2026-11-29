@@ -6,6 +6,7 @@
 
 use super::controls::*;
 use super::monitor::Monitor;
+use super::perf::{contacts, tab, Contact, Perf, Sink};
 use super::theme::*;
 use super::widgets::{self, lcd, lcd_combo, meter, slanted_text, stripe, text};
 use crate::audio::{self, Cmd, Running};
@@ -25,8 +26,16 @@ pub const DESIGN: Vec2 = Vec2::new(1920.0, 900.0);
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const STORAGE_KEY: &str = "drone-box";
 
+/// Panel shows the instrument; Play adds the Performance block (plates and Keys) under it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum View {
+    #[default]
+    Panel,
+    Play,
+}
+
 /// What's remembered between runs.
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
     pub panel: PanelKind,
@@ -38,6 +47,40 @@ pub struct Saved {
     pub patches: BTreeMap<String, String>,
     /// The preset menu's selection: "f:Name" (factory), "u:Name" (yours) or "".
     pub selected: String,
+    pub view: View,
+    /// The Play view's tabs: the controls row (LFOs to Reverb), the plates and the Keys.
+    pub show_ctrl: bool,
+    pub show_expr: bool,
+    pub show_keys: bool,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Saved {
+            panel: PanelKind::default(),
+            knobs: KnobStyle::default(),
+            audio: audio::Request::default(),
+            current: None,
+            patches: BTreeMap::new(),
+            selected: String::new(),
+            view: View::Panel,
+            show_ctrl: true,
+            show_expr: true,
+            show_keys: true,
+        }
+    }
+}
+
+/// Where the Play view's parts sit, in design coordinates.
+struct Layout {
+    /// The controls row (LFOs to Reverb) is shown.
+    ctrl: bool,
+    expr: Option<f32>,
+    keys: Option<f32>,
+    /// The bottom of the panel.
+    height: f32,
+    /// The Performance block's top edge (its tabs sit on it).
+    perf: f32,
 }
 
 enum Modal {
@@ -68,6 +111,8 @@ pub struct DroneApp {
     backends: Vec<String>,
     devices: Vec<audio::DeviceInfo>,
     rng: Rng,
+    perf: Perf,
+    design: Vec2,
 }
 
 fn now() -> f64 {
@@ -113,6 +158,8 @@ impl DroneApp {
             backends: audio::backends(),
             devices: Vec::new(),
             rng: Rng::new(now().to_bits()),
+            perf: Perf::default(),
+            design: DESIGN,
             s,
         };
         let root = format!(
@@ -211,6 +258,10 @@ impl DroneApp {
         self.loaded = p;
         self.s.selected = selected;
         self.solo = 0; // Solo isn't saved, and clears when a patch loads
+                       // Let go of every note and plate: they belong to the old patch.
+        self.perf.keys.reset();
+        self.perf.expr.reset();
+        self.send(Cmd::KeysAllOff);
         let params = Params::from_patch(&self.patch);
         self.sent = Some(params);
         self.send(Cmd::Solo(0));
@@ -299,7 +350,7 @@ impl DroneApp {
         let ctx = ui.ctx();
         let zoom = ctx.zoom_factor();
         let screen = ctx.content_rect().size() * zoom;
-        let want = (screen.x / DESIGN.x).min(screen.y / DESIGN.y).clamp(0.3, 4.0);
+        let want = (screen.x / self.design.x).min(screen.y / self.design.y).clamp(0.3, 4.0);
         if (want - zoom).abs() > 0.002 {
             ctx.set_zoom_factor(want);
             ctx.request_repaint();
@@ -327,7 +378,7 @@ impl eframe::App for DroneApp {
             || self
                 .audio
                 .as_ref()
-                .is_some_and(|a| a.shared.sounding.load(std::sync::atomic::Ordering::Relaxed));
+                .is_some_and(|a| a.shared.busy.load(std::sync::atomic::Ordering::Relaxed));
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(if sounding { 16 } else { 250 }));
 
@@ -342,9 +393,12 @@ impl eframe::App for DroneApp {
 
         let screen = ui.max_rect();
         ui.painter().rect_filled(screen, 0, th.page);
-        let origin = (screen.center() - DESIGN / 2.0).max(screen.min);
+        let lay = self.layout();
+        self.design = Vec2::new(DESIGN.x, lay.height);
+        let origin = (screen.center() - self.design / 2.0).max(screen.min);
         let o = origin.to_vec2();
-        draw_panel_bg(ui.painter(), Rect::from_min_size(origin, DESIGN), &th);
+        draw_panel_bg(ui.painter(), Rect::from_min_size(origin, self.design), &th);
+        let contacts = contacts(ui, o, &mut self.perf.mouse_held);
 
         let mut touch = None;
         {
@@ -364,17 +418,23 @@ impl eframe::App for DroneApp {
             self.monitor_section(&mut cx);
             self.root_section(&mut cx);
             self.noise_section(&mut cx);
-            self.lfo_section(&mut cx, 0, 55.0);
-            self.lfo_section(&mut cx, 1, 420.0);
-            self.filter_section(&mut cx);
-            self.swell_section(&mut cx);
-            self.delay_section(&mut cx);
-            self.reverb_section(&mut cx);
-            self.footer(&mut cx);
+            if lay.ctrl {
+                self.lfo_section(&mut cx, 0, 55.0);
+                self.lfo_section(&mut cx, 1, 420.0);
+                self.filter_section(&mut cx);
+                self.swell_section(&mut cx);
+                self.delay_section(&mut cx);
+                self.reverb_section(&mut cx);
+            }
+            if self.s.view == View::Play {
+                self.performance(&mut cx, &lay, &contacts);
+            }
+            self.footer(&mut cx, lay.height - 20.0);
         }
         if let Some(t) = touch {
             self.touch(&t.name, &t.value);
         }
+        self.keyboard(ui);
         self.windows(ui.ctx());
         self.sync_engine();
     }
@@ -645,7 +705,7 @@ impl DroneApp {
             self.s.panel = PanelKind::ALL[i];
             self.touch(&format!("Panel {}", self.s.panel.name()), self.s.panel.blurb());
         }
-        cx.group_label(1583.0, 47.0, "Knobs");
+        cx.group_label(1580.0, 47.0, "Knobs");
         if cx.key(
             1557.0,
             88.0,
@@ -658,7 +718,7 @@ impl DroneApp {
             self.s.knobs = KnobStyle::Colour;
         }
         if cx.key(
-            1608.0,
+            1603.0,
             88.0,
             36.0,
             cx.th.keys.grey,
@@ -668,9 +728,16 @@ impl DroneApp {
         ) {
             self.s.knobs = KnobStyle::Pointer;
         }
-        cx.group_label(1706.0, 47.0, "Audio");
+        cx.group_label(1676.0, 47.0, "View");
+        for (x, v, label) in [(1656.0, View::Panel, "Panel"), (1697.0, View::Play, "Play")] {
+            if cx.key(x, 88.0, 36.0, cx.th.keys.grey, Some(self.s.view == v), label, label) && self.s.view != v {
+                self.s.view = v;
+                self.touch("View", label);
+            }
+        }
+        cx.group_label(1748.0, 47.0, "Audio");
         if cx.key(
-            1706.0,
+            1748.0,
             88.0,
             44.0,
             cx.th.keys.grey,
@@ -1231,10 +1298,9 @@ impl DroneApp {
         );
     }
 
-    fn footer(&mut self, cx: &mut Cx) {
+    fn footer(&mut self, cx: &mut Cx, y: f32) {
         let th = cx.th;
         let p = cx.ui.painter();
-        let y = 880.0;
         text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
         let mid = match (&self.audio, &self.audio_error) {
             (Some(a), _) => format!("Audio: {}", a.desc),
@@ -1266,6 +1332,119 @@ impl DroneApp {
             right.1,
             0.4,
         );
+    }
+
+    fn layout(&self) -> Layout {
+        if self.s.view == View::Panel {
+            return Layout {
+                ctrl: true,
+                expr: None,
+                keys: None,
+                height: DESIGN.y,
+                perf: 0.0,
+            };
+        }
+        let ctrl = self.s.show_ctrl;
+        let perf = if ctrl { 881.0 } else { 657.0 };
+        let mut y = perf;
+        let expr = self.s.show_expr.then(|| {
+            let at = y;
+            y += 218.0 + 21.0;
+            at
+        });
+        let keys = self.s.show_keys.then(|| {
+            let at = y;
+            y += 270.0 + 21.0;
+            at
+        });
+        Layout {
+            ctrl,
+            expr,
+            keys,
+            height: y + 24.0,
+            perf,
+        }
+    }
+
+    /// The Play view's Performance block: its tabs, the plates and the Keys, and their gestures.
+    fn performance(&mut self, cx: &mut Cx, lay: &Layout, contacts: &[Contact]) {
+        // Tabs on the block's top edge, right to left: Keys, Expression, Controls. At least one of the
+        // plates and the Keys stays on.
+        let y = lay.perf;
+        let mut x = 1854.0;
+        let tabs = [("Keys", 2), ("Expression", 1), ("Controls", 0)];
+        for (label, k) in tabs {
+            let on = [self.s.show_ctrl, self.s.show_expr, self.s.show_keys][k];
+            let w = cx
+                .ui
+                .painter()
+                .layout_no_wrap(label.to_uppercase(), font(F_LEGEND_BOLD, 10.5), Color32::WHITE)
+                .size()
+                .x
+                + 20.0;
+            if tab(cx, x, y, label, on, label) {
+                match k {
+                    0 => self.s.show_ctrl = !on,
+                    1 if !on || self.s.show_keys => self.s.show_expr = !on,
+                    2 if !on || self.s.show_expr => self.s.show_keys = !on,
+                    _ => {}
+                }
+                let what = if !on { "Shown" } else { "Hidden" };
+                cx.touch_lcd(label, what);
+            }
+            x -= w + 6.0;
+        }
+        let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
+        let mut cmds = Vec::new();
+        let mut lcd_msg = None;
+        let t = now();
+        let mut sink = Sink {
+            cmds: &mut cmds,
+            voices,
+            now: t,
+            lcd: &mut lcd_msg,
+        };
+        if let Some(ey) = lay.expr {
+            self.perf
+                .draw_expr(cx, ey, &mut self.patch, &self.loaded, self.solo, t, sink.cmds);
+        }
+        if let Some(ky) = lay.keys {
+            self.perf.draw_keys(cx, ky, &mut self.patch, &self.loaded, &mut sink);
+        }
+        let show = (lay.expr.is_some(), lay.keys.is_some());
+        self.perf
+            .gestures(cx.ui, cx.o, contacts, &mut self.patch, show, &mut sink);
+        self.perf.expr.apply(&self.patch, self.solo, t, &mut cmds);
+        for c in cmds {
+            self.send(c);
+        }
+        if let Some((a, b)) = lcd_msg {
+            self.touch(&a, &b);
+        }
+    }
+
+    /// The computer keyboard plays the Keys (in either view), unless a name is being typed.
+    fn keyboard(&mut self, ui: &Ui) {
+        let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
+        let mut cmds = Vec::new();
+        let mut lcd_msg = None;
+        let mut sink = Sink {
+            cmds: &mut cmds,
+            voices,
+            now: now(),
+            lcd: &mut lcd_msg,
+        };
+        if self.modal.is_some() || ui.ctx().egui_wants_keyboard_input() || !ui.input(|i| i.focused) {
+            self.perf.keys.release_keyboard(&self.patch, &mut sink);
+        } else {
+            self.perf.keys.keyboard(ui, &mut self.patch, &mut sink);
+        }
+        for c in cmds {
+            self.send(c);
+        }
+        if let Some((a, b)) = lcd_msg {
+            self.touch(&a, &b);
+        }
     }
 
     /// The Save / Delete prompts and the Audio setup window.

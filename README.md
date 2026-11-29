@@ -32,7 +32,7 @@ On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-
 - **Monitor:** scope, spectrum and output meters.
 - **Patches:** the factory patches, Random, Save and Delete your own, and Export / Import as `.dronebox.json`. These are the same files as the browser version's, so your exported patches move across (sequences, plates and Keys settings included, even though the native app doesn't play those yet). Drop a patch file on the window to load it.
 - **Audio setup** (top strip, Audio › Setup): audio system (WASAPI on Windows; ALSA on Linux), output device, sample rate and buffer size.
-- **Black or Silver** panel, **Colour or Pointer** knobs, remembered between runs, along with the patch on the panel.
+- **Seven panel themes** (Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze) and **Colour or Pointer** knobs, remembered between runs, along with the patch on the panel.
 
 ### Playing it
 

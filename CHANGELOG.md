@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   - Patches: the factory patches, Random, Save and Delete, Export and Import, and dropping a patch file on the window. Patch files are the same as the browser version's, both ways, including the Keys, plates and sequences the native app doesn't play yet.
   - **Audio › Setup:** audio system (WASAPI on Windows, ALSA on Linux), output device, sample rate and buffer size.
   - The panel, settings and patch are remembered between runs.
+  - **Panel themes:** seven looks, from the red **Panel** menu in the top strip: Black and Silver (as before), and new **Walnut** (black between wooden cheeks, metal-skirted knobs), **Midnight** (blue-black), **Ember** (charcoal and orange), **Ivory** (white with black and orange) and **Bronze** (brushed brown-bronze). The red displays stay on every theme.
 
 ### Changed
 - The browser version moved into `browser/`, with its own README and conventions. It keeps working, and gets fixes only.

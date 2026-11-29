@@ -358,6 +358,7 @@ impl eframe::App for DroneApp {
             stripe(
                 cx.ui.painter(),
                 Rect::from_min_size(cx.at(33.0, 147.0), Vec2::new(1854.0, 6.0)),
+                &th,
             );
             self.oscillators(&mut cx);
             self.monitor_section(&mut cx);
@@ -405,22 +406,67 @@ pub(crate) fn set_visuals(ctx: &egui::Context, th: &Theme) {
 
 pub(crate) fn draw_panel_bg(p: &egui::Painter, rect: Rect, th: &Theme) {
     p.rect_filled(rect, 0, th.panel);
-    if th.silver {
-        // Faint brushed texture.
-        let mut x = rect.left();
-        while x < rect.right() {
-            p.line_segment(
-                [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
-                Stroke::new(1.0, Color32::from_white_alpha(14)),
-            );
-            x += 3.0;
+    match th.finish {
+        Finish::Brushed => {
+            // Faint brushed texture.
+            let mut x = rect.left();
+            while x < rect.right() {
+                p.line_segment(
+                    [Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())],
+                    Stroke::new(1.0, Color32::from_white_alpha(14)),
+                );
+                x += 3.0;
+            }
         }
-    } else {
-        p.rect_filled(
-            Rect::from_min_size(rect.min, Vec2::new(rect.width(), 2.0)),
-            0,
-            Color32::from_white_alpha(8),
-        );
+        Finish::Plain => {
+            p.rect_filled(
+                Rect::from_min_size(rect.min, Vec2::new(rect.width(), 2.0)),
+                0,
+                Color32::from_white_alpha(8),
+            );
+        }
+    }
+    if let Some(wood) = th.cheeks {
+        for x in [rect.left(), rect.right() - CHEEK] {
+            cheek(
+                p,
+                Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(CHEEK, rect.height())),
+                wood,
+            );
+        }
+    }
+}
+
+/// The width of a wooden end cheek.
+const CHEEK: f32 = 16.0;
+
+/// A wooden end cheek: vertical grain with a few darker streaks, rounded at its outer edge by light.
+fn cheek(p: &egui::Painter, r: Rect, wood: Color32) {
+    p.rect_filled(r, 0, wood);
+    // Grain: a repeatable pattern of lighter and darker lines.
+    let mut seed = 0x9E37_79B9u32;
+    let mut x = r.left();
+    while x < r.right() {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        let t = (seed % 1000) as f32 / 1000.0;
+        let c = if t < 0.5 {
+            lerp_colour(wood, Color32::BLACK, 0.12 + t * 0.3)
+        } else {
+            lerp_colour(wood, Color32::from_rgb(0xd8, 0xa0, 0x6a), (t - 0.5) * 0.35)
+        };
+        p.line_segment([Pos2::new(x, r.top()), Pos2::new(x, r.bottom())], Stroke::new(1.0, c));
+        x += 1.0 + (seed % 3) as f32 * 0.5;
+    }
+    // Shading: darker towards both edges, so it reads as a rounded wooden end.
+    for (i, a) in [(0.0, 70u8), (1.0, 40), (2.0, 20)] {
+        for x in [r.left() + i, r.right() - 1.0 - i] {
+            p.line_segment(
+                [Pos2::new(x + 0.5, r.top()), Pos2::new(x + 0.5, r.bottom())],
+                Stroke::new(1.0, Color32::from_black_alpha(a)),
+            );
+        }
     }
 }
 
@@ -545,11 +591,11 @@ impl DroneApp {
             }
         }
         let keys = [
-            (833.0, "Save", K_CREAM),
-            (896.0, "Delete", K_GREY),
-            (959.0, "Random", K_YELLOW),
-            (1022.0, "Export", K_CREAM),
-            (1085.0, "Import", K_CREAM),
+            (833.0, "Save", cx.th.keys.cream),
+            (896.0, "Delete", cx.th.keys.grey),
+            (959.0, "Random", cx.th.keys.yellow),
+            (1022.0, "Export", cx.th.keys.cream),
+            (1085.0, "Import", cx.th.keys.cream),
         ];
         for (x, label, colour) in keys {
             if cx.key(x, 94.0, 52.0, colour, None, label, label) {
@@ -587,35 +633,21 @@ impl DroneApp {
         );
 
         // Panel, Knobs, Audio
+        // Panel theme: a red-display menu, since there are more themes than keys would fit.
         cx.group_label(1486.0, 47.0, "Panel");
-        if cx.key(
-            1464.0,
-            88.0,
-            36.0,
-            K_GREY,
-            Some(self.s.panel == PanelKind::Black),
-            "Black",
-            "black",
-        ) {
-            self.s.panel = PanelKind::Black;
-        }
-        if cx.key(
-            1508.0,
-            88.0,
-            36.0,
-            K_GREY,
-            Some(self.s.panel == PanelKind::Silver),
-            "Silver",
-            "silver",
-        ) {
-            self.s.panel = PanelKind::Silver;
+        let names: Vec<String> = PanelKind::ALL.iter().map(|k| k.name().to_string()).collect();
+        let cur = PanelKind::ALL.iter().position(|k| *k == self.s.panel).unwrap_or(0);
+        let rect = Rect::from_min_size(cx.at(1442.0, 74.0), Vec2::new(90.0, 26.0));
+        if let Some(i) = lcd_combo(cx.ui, rect, "panel-theme", &names, cur) {
+            self.s.panel = PanelKind::ALL[i];
+            self.touch(&format!("Panel {}", self.s.panel.name()), self.s.panel.blurb());
         }
         cx.group_label(1583.0, 47.0, "Knobs");
         if cx.key(
             1557.0,
             88.0,
             36.0,
-            K_GREY,
+            cx.th.keys.grey,
             Some(self.s.knobs == KnobStyle::Colour),
             "Colour",
             "colour",
@@ -626,7 +658,7 @@ impl DroneApp {
             1608.0,
             88.0,
             36.0,
-            K_GREY,
+            cx.th.keys.grey,
             Some(self.s.knobs == KnobStyle::Pointer),
             "Pointer",
             "pointer",
@@ -638,7 +670,7 @@ impl DroneApp {
             1706.0,
             88.0,
             44.0,
-            K_GREY,
+            cx.th.keys.grey,
             Some(self.show_audio),
             "Setup",
             "audio-setup",
@@ -651,7 +683,15 @@ impl DroneApp {
 
         // Play / Stop
         let rect = Rect::from_min_size(cx.at(1796.0, 63.0), Vec2::new(68.0, 29.0));
-        let resp = widgets::key(cx.ui, rect, egui::Id::new("play"), K_RED, Some(self.playing), "", &th);
+        let resp = widgets::key(
+            cx.ui,
+            rect,
+            egui::Id::new("play"),
+            cx.th.keys.red,
+            Some(self.playing),
+            "",
+            &th,
+        );
         cx.legend(1830.0, 98.0, "Play / Stop");
         if resp.clicked() {
             self.toggle_play();
@@ -660,8 +700,8 @@ impl DroneApp {
 
     fn oscillators(&mut self, cx: &mut Cx) {
         cx.section(55.0, 176.0, 1179.0, 460.0, "Oscillators");
-        let pitch = Some(FAM_PITCH);
-        let tone = Some(FAM_TONE);
+        let pitch = Some(cx.th.fam_pitch);
+        let tone = Some(cx.th.fam_tone);
         for i in 0..NUM_OSC {
             let x0 = 99.0 + i as f32 * 181.8; // the strip's left edge
             if i > 0 {
@@ -690,7 +730,7 @@ impl DroneApp {
                 x0 + 120.0,
                 218.0,
                 30.0,
-                K_ORANGE,
+                cx.th.keys.orange,
                 Some(!self.patch.oscs[i].on),
                 "Mute",
                 &format!("mute{i}"),
@@ -703,7 +743,7 @@ impl DroneApp {
                 x0 + 158.0,
                 218.0,
                 30.0,
-                K_YELLOW,
+                cx.th.keys.yellow,
                 Some(self.solo & (1 << i) != 0),
                 "Solo",
                 &format!("solo{i}"),
@@ -857,7 +897,7 @@ impl DroneApp {
         cx.section(1244.0, 434.0, 322.0, 200.0, "Root");
         let d = self.loaded.root.clone();
         let r = &mut self.patch.root;
-        let pitch = Some(FAM_PITCH);
+        let pitch = Some(cx.th.fam_pitch);
         let mut note = (r.note.round() as usize).min(11);
         if cx.knob_steps(
             1293.0,
@@ -928,7 +968,7 @@ impl DroneApp {
             &[1613.0, 1649.0, 1687.0],
             496.0,
             30.0,
-            K_CREAM,
+            cx.th.keys.cream,
             "Noise colour",
             &labels,
             &mut c,
@@ -968,14 +1008,23 @@ impl DroneApp {
         let xs: Vec<f32> = [31.0, 67.0, 104.0, 144.0, 182.0].iter().map(|v| x + v).collect();
         let mut t = index_of(&LFO_TARGETS, &l.target).unwrap_or(0);
         let labels: Vec<&str> = LFO_TARGETS.iter().map(|t| t.1).collect();
-        if cx.radio(&xs, 719.0, 30.0, K_YELLOW, &nm("dest"), &labels, &mut t) {
+        if cx.radio(&xs, 719.0, 30.0, cx.th.keys.yellow, &nm("dest"), &labels, &mut t) {
             l.target = LFO_TARGETS[t].0.into();
         }
         cx.group_label(x + 106.0, 758.0, "Wave");
         let xs: Vec<f32> = [53.0, 88.0, 124.0, 160.0].iter().map(|v| x + v).collect();
         let mut s = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
         for (k, &kx) in xs.iter().enumerate() {
-            if cx.key(kx, 799.0, 30.0, K_CREAM, Some(k == s), "", &format!("lfo{i}wave{k}")) && k != s {
+            if cx.key(
+                kx,
+                799.0,
+                30.0,
+                cx.th.keys.cream,
+                Some(k == s),
+                "",
+                &format!("lfo{i}wave{k}"),
+            ) && k != s
+            {
                 s = k;
                 l.shape = LFO_SHAPES[k].0.into();
                 cx.touch_lcd(&nm("wave"), LFO_SHAPES[k].1);
@@ -997,7 +1046,7 @@ impl DroneApp {
             "Rate",
             &mut l.rate,
             log(0.005, 12.0, d.rate),
-            Some(FAM_MOD),
+            Some(cx.th.fam_mod),
             &rate_fmt,
         );
         cx.fader(
@@ -1008,7 +1057,7 @@ impl DroneApp {
             "Depth",
             &mut l.depth,
             lin(0.0, 1.0, d.depth, 0.0),
-            Some(FAM_MOD),
+            Some(cx.th.fam_mod),
             &fmt_pct,
         );
     }
@@ -1024,7 +1073,7 @@ impl DroneApp {
             &[812.0, 848.0, 884.0, 920.0, 960.0],
             719.0,
             30.0,
-            K_ORANGE,
+            cx.th.keys.orange,
             "Filter type",
             &labels,
             &mut k,
@@ -1039,7 +1088,7 @@ impl DroneApp {
             "Cutoff",
             &mut f.cutoff,
             log(40.0, 18000.0, d.cutoff),
-            Some(FAM_TONE),
+            Some(cx.th.fam_tone),
             &fmt_hz,
         );
         cx.fader(
@@ -1050,7 +1099,7 @@ impl DroneApp {
             "Reso",
             &mut f.q,
             log(0.1, 20.0, d.q),
-            Some(FAM_TONE),
+            Some(cx.th.fam_tone),
             &|v| format!("{v:.1}"),
         );
         cx.knob(
@@ -1061,7 +1110,7 @@ impl DroneApp {
             "Drive",
             &mut f.drive,
             lin(0.0, 1.0, d.drive, 0.0),
-            Some(FAM_TONE),
+            Some(cx.th.fam_tone),
             &fmt_pct,
         );
     }

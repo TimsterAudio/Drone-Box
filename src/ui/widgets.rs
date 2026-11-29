@@ -242,10 +242,10 @@ pub fn meter(p: &Painter, rect: Rect, db: [f32; 2]) {
     }
 }
 
-/// The red, orange, yellow and cream stripe.
-pub fn stripe(p: &Painter, rect: Rect) {
+/// The panel's stripe (red, orange, yellow and cream on the Jupiter panels).
+pub fn stripe(p: &Painter, rect: Rect, th: &Theme) {
     let w = rect.width() / 4.0;
-    for (i, c) in STRIPE.iter().enumerate() {
+    for (i, c) in th.stripe.iter().enumerate() {
         let r = Rect::from_min_size(
             Pos2::new(rect.left() + w * i as f32, rect.top()),
             Vec2::new(w + 0.5, rect.height()),
@@ -560,11 +560,7 @@ pub fn knob(
     for i in 0..N {
         let a0 = i as f32 / N as f32 * 2.0 * PI;
         let a1 = (i + 1) as f32 / N as f32 * 2.0 * PI;
-        let col = if i % 2 == 0 {
-            Color32::from_rgb(6, 6, 6)
-        } else {
-            Color32::from_rgb(0x2c, 0x2c, 0x2c)
-        };
+        let col = if i % 2 == 0 { th.skirt[0] } else { th.skirt[1] };
         let b = mesh.vertices.len() as u32;
         mesh.colored_vertex(centre, col);
         mesh.colored_vertex(centre + Vec2::new(a0.cos(), a0.sin()) * r, col);
@@ -582,11 +578,7 @@ pub fn knob(
             c,
             lerp_colour(c, Color32::BLACK, 0.6),
         ),
-        _ => (
-            Color32::from_rgb(0x5a, 0x5a, 0x5a),
-            Color32::from_rgb(0x2a, 0x2a, 0x2a),
-            Color32::from_rgb(0x13, 0x13, 0x13),
-        ),
+        _ => (th.cap[0], th.cap[1], th.cap[2]),
     };
     p.circle_filled(centre, cap_r + 1.0, Color32::from_black_alpha(160));
     let light = centre + Vec2::new(-0.24, -0.44) * cap_r;
@@ -609,7 +601,7 @@ pub fn knob(
     let d = Vec2::new(a.sin(), -a.cos());
     let ptr_col = match (pointer_mode, fam) {
         (true, Some(c)) => c,
-        _ => Color32::from_rgb(0xf4, 0xf0, 0xe6),
+        _ => th.pointer,
     };
     p.line_segment(
         [centre + d * r * 0.16, centre + d * r * 0.93],
@@ -692,7 +684,7 @@ pub fn fader(ui: &mut Ui, rect: Rect, id: Id, v: &mut f32, spec: &Spec, line: Op
             (1.0, Color32::from_rgb(0x3c, 0x3c, 0x3c)),
         ],
     );
-    let line_col = line.unwrap_or(Color32::from_rgb(0xf4, 0xf0, 0xe6));
+    let line_col = line.unwrap_or(th.pointer);
     p.rect_filled(
         Rect::from_center_size(cap.center(), Vec2::new(cap.width() - 8.0, 2.0)),
         CornerRadius::same(1),

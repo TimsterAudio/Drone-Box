@@ -13,15 +13,23 @@ Roland Jupiter-series synths (Jupiter-8 and Jupiter-X), in these details:
 - red LED displays
 - the red, orange, yellow and cream stripe
 
-## Panels
+## Panels (themes)
 
-| | Black (default) | Silver |
+Seven panel themes, picked from the red **Panel** menu in the top strip and remembered between runs. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, and optional wooden end cheeks; they're defined in `Theme::new()` in `src/ui/theme.rs`. The names are Drone Box's own; the looks are nods to classic instruments.
+
+| Theme | Look | A nod to |
 |---|---|---|
-| Panel | `#171717` | `#d5d2ca`, with a faint brushed texture |
-| Legends | cream `#ece8dd` | near-black `#1b1a18` |
-| Section frames | cream at 30% | near-black at 42% |
+| **Black** (default) | `#171717` panel, cream legends, red-orange-yellow-cream stripe | Roland Jupiter-8 |
+| **Silver** | `#d5d2ca` brushed panel, near-black legends | Roland Jupiter-X silver |
+| **Walnut** | black panel between walnut cheeks, white legends, metal-skirted knobs, orange / blue / white keys, aluminium stripe | Moog Minimoog, Sequential Prophet-5 |
+| **Midnight** | blue-black panel, silver-blue legends and frames, blue keys and stripe | Oberheim OB-series |
+| **Ember** | charcoal panel, orange frames, orange keys and stripe | Korg Polysix and MS-20 |
+| **Ivory** | white panel, black legends, black and orange stripe, black wave keys | ARP Odyssey |
+| **Bronze** | brushed brown-bronze panel, cream legends, blue and yellow keys | Yamaha CS-80 |
 
-Things that stay the same on both panels, as on real hardware: the black knobs and fader caps, the red displays, the coloured keys and the LEDs.
+Things that stay the same on every theme, as Drone Box's signature: the red LED displays and readouts, the red LEDs, the knob family colours, the black fader caps and the red Play / Stop key.
+
+A new theme: add a `PanelKind` variant **at the end** (the name is saved), give it a name and blurb, and describe it in `Theme::new()` as changes from the Black base. Keep legends readable on the panel colour, and keep the five key roles distinct.
 
 ## Type
 
@@ -65,18 +73,20 @@ In both styles, a fader's cap line takes the family colour.
 
 ## Key colours
 
+Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`, `.grey`); the table gives the Black theme's colours.
+
 | Colour | Used for |
 |---|---|
 | Red `K_RED` | Play / Stop (transport) |
 | Orange `K_ORANGE` | Mute, filter type (drone and Keys), Keys Tune |
 | Yellow `K_YELLOW` | Solo, LFO destination, Random, Keys Latch |
 | Cream `K_CREAM` | LFO wave (drone and Keys), noise colour, Keys Voices and Pressure, Save, Export, Import |
-| Grey `K_GREY` | Delete, and the Panel, Knobs, Audio and View switches (utility) |
+| Grey `K_GREY` | Delete, and the Knobs, Audio and View switches (utility) |
 
 ## Layout
 
 - **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom) to fit the window. It never scrolls and never re-wraps, so it looks the same on a laptop and a large monitor; only the size changes. A window of another shape gets bars at the sides or below.
-- The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Panel and Knobs switches, **Audio › Setup** (the audio window) and Play / Stop.
+- The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Panel theme menu, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
 - **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)

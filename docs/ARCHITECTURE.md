@@ -20,6 +20,8 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `src/ui/widgets.rs`, `theme.rs` | The panel hardware and colours, shared with EQ Box |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |
 | `src/ui/perf.rs` | The Play view's Performance block: the plates and the Keys, their drawing, and mouse, touch and keyboard playing |
+
+**Pop-out windows** are egui immediate viewports (`DroneApp::popout`). egui's zoom is shared by every window, so a pop-out draws its section on a layer with its own transform (`Context::set_transform_layer`), scaled to fit the window; `perf::Space` maps window positions to design coordinates for gestures, and egui maps them for the knobs and menus.
 | `browser/` | The browser version (fixes only) and its tests |
 
 ## Signal flow

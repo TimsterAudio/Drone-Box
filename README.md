@@ -32,6 +32,7 @@ On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-
 - **The Keys:** thirteen touch strips playing a 1–4 voice synth over the drone (with its own filter and LFO), plus Latch, Tune mode and scales. They play from the computer keyboard too.
 - **Expression plates:** nine plates that bend, fold, sweep, throw and bloom the drone while you hold them.
 - **The Play view** (View › Play): the plates and the Keys under the panel, with tabs to show or hide them and the LFO-to-Reverb row. Mouse, pen and multi-touch.
+- **Their own windows:** the Window tab puts the plates or the Keys in a window of their own, as big as you like, on top of other windows if you want.
 - **Monitor:** scope, spectrum and output meters.
 - **Patches:** the factory patches, Random, Save and Delete your own, and Export / Import as `.dronebox.json`. These are the same files as the browser version's, so your exported patches move across, sequences included (the native app doesn't play sequences yet). Drop a patch file on the window to load it.
 - **Audio setup** (top strip, Audio › Setup): audio system (WASAPI on Windows; ALSA on Linux), output device, sample rate and buffer size.

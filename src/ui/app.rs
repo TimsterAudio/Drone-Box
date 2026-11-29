@@ -6,7 +6,7 @@
 
 use super::controls::*;
 use super::monitor::Monitor;
-use super::perf::{contacts, tab, Contact, Perf, Sink};
+use super::perf::{contacts, tab, Contact, Perf, Sink, Space};
 use super::theme::*;
 use super::widgets::{self, lcd, lcd_combo, meter, slanted_text, stripe, text};
 use crate::audio::{self, Cmd, Running};
@@ -52,6 +52,11 @@ pub struct Saved {
     pub show_ctrl: bool,
     pub show_expr: bool,
     pub show_keys: bool,
+    /// The plates and the Keys in their own windows, and whether those stay on top of other windows.
+    pub pop_expr: bool,
+    pub pop_keys: bool,
+    pub pin_expr: bool,
+    pub pin_keys: bool,
 }
 
 impl Default for Saved {
@@ -67,8 +72,44 @@ impl Default for Saved {
             show_ctrl: true,
             show_expr: true,
             show_keys: true,
+            pop_expr: false,
+            pop_keys: false,
+            pin_expr: true,
+            pin_keys: true,
         }
     }
+}
+
+/// The sections that can have their own window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pop {
+    Expr,
+    Keys,
+}
+
+impl Pop {
+    fn title(self) -> &'static str {
+        match self {
+            Pop::Expr => "Expression",
+            Pop::Keys => "Keys",
+        }
+    }
+    /// The window's design size: the section with a margin.
+    fn design(self) -> Vec2 {
+        match self {
+            Pop::Expr => Vec2::new(1852.0, 258.0),
+            Pop::Keys => Vec2::new(1852.0, 310.0),
+        }
+    }
+}
+
+fn tab_width(cx: &Cx, label: &str) -> f32 {
+    cx.ui
+        .painter()
+        .layout_no_wrap(label.to_uppercase(), font(F_LEGEND_BOLD, 10.5), Color32::WHITE)
+        .size()
+        .x
+        + 20.0
 }
 
 /// Where the Play view's parts sit, in design coordinates.
@@ -398,7 +439,7 @@ impl eframe::App for DroneApp {
         let origin = (screen.center() - self.design / 2.0).max(screen.min);
         let o = origin.to_vec2();
         draw_panel_bg(ui.painter(), Rect::from_min_size(origin, self.design), &th);
-        let contacts = contacts(ui, o, &mut self.perf.mouse_held);
+        let contacts = contacts(ui, Space::plain(o), &mut self.perf.mouse_held);
 
         let mut touch = None;
         {
@@ -434,7 +475,18 @@ impl eframe::App for DroneApp {
         if let Some(t) = touch {
             self.touch(&t.name, &t.value);
         }
-        self.keyboard(ui);
+        // The plates and the Keys in their own windows (in either view).
+        let mut keyboard = self.keyboard(ui);
+        if self.s.show_expr && self.s.pop_expr {
+            keyboard |= self.popout(ui.ctx(), Pop::Expr, &th);
+        }
+        if self.s.show_keys && self.s.pop_keys {
+            keyboard |= self.popout(ui.ctx(), Pop::Keys, &th);
+        }
+        if !keyboard {
+            // No window has the keyboard: let go of held computer keys.
+            self.with_sink(|perf, patch, sink| perf.keys.release_keyboard(patch, sink));
+        }
         self.windows(ui.ctx());
         self.sync_engine();
     }
@@ -1347,12 +1399,12 @@ impl DroneApp {
         let ctrl = self.s.show_ctrl;
         let perf = if ctrl { 881.0 } else { 657.0 };
         let mut y = perf;
-        let expr = self.s.show_expr.then(|| {
+        let expr = (self.s.show_expr && !self.s.pop_expr).then(|| {
             let at = y;
             y += 218.0 + 21.0;
             at
         });
-        let keys = self.s.show_keys.then(|| {
+        let keys = (self.s.show_keys && !self.s.pop_keys).then(|| {
             let at = y;
             y += 270.0 + 21.0;
             at
@@ -1368,31 +1420,45 @@ impl DroneApp {
 
     /// The Play view's Performance block: its tabs, the plates and the Keys, and their gestures.
     fn performance(&mut self, cx: &mut Cx, lay: &Layout, contacts: &[Contact]) {
-        // Tabs on the block's top edge, right to left: Keys, Expression, Controls. At least one of the
-        // plates and the Keys stays on.
+        // Tabs on the block's top edge, right to left: Keys, Expression, Controls (show or hide; at least
+        // one of the plates and the Keys stays shown), then a Window tab for the first section below.
         let y = lay.perf;
         let mut x = 1854.0;
         let tabs = [("Keys", 2), ("Expression", 1), ("Controls", 0)];
         for (label, k) in tabs {
             let on = [self.s.show_ctrl, self.s.show_expr, self.s.show_keys][k];
-            let w = cx
-                .ui
-                .painter()
-                .layout_no_wrap(label.to_uppercase(), font(F_LEGEND_BOLD, 10.5), Color32::WHITE)
-                .size()
-                .x
-                + 20.0;
+            let w = tab_width(cx, label);
             if tab(cx, x, y, label, on, label) {
                 match k {
                     0 => self.s.show_ctrl = !on,
-                    1 if !on || self.s.show_keys => self.s.show_expr = !on,
-                    2 if !on || self.s.show_expr => self.s.show_keys = !on,
+                    1 if !on || self.s.show_keys => {
+                        self.s.show_expr = !on;
+                        self.s.pop_expr = false;
+                    }
+                    2 if !on || self.s.show_expr => {
+                        self.s.show_keys = !on;
+                        self.s.pop_keys = false;
+                    }
                     _ => {}
                 }
                 let what = if !on { "Shown" } else { "Hidden" };
                 cx.touch_lcd(label, what);
             }
             x -= w + 6.0;
+        }
+        // Each docked section's Window tab: the first's sits by the tabs above, the second's on its own edge.
+        let mut first = true;
+        for (which, top) in [(Pop::Expr, lay.expr), (Pop::Keys, lay.keys)] {
+            let Some(top) = top else { continue };
+            let tx = if first { x - 8.0 } else { 1854.0 };
+            first = false;
+            if tab(cx, tx, top, "Window", false, &format!("window-{which:?}")) {
+                match which {
+                    Pop::Expr => self.s.pop_expr = true,
+                    Pop::Keys => self.s.pop_keys = true,
+                }
+                cx.touch_lcd(which.title(), "In its own window");
+            }
         }
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
@@ -1413,7 +1479,7 @@ impl DroneApp {
         }
         let show = (lay.expr.is_some(), lay.keys.is_some());
         self.perf
-            .gestures(cx.ui, cx.o, contacts, &mut self.patch, show, &mut sink);
+            .gestures(cx.ui, Space::plain(cx.o), contacts, &mut self.patch, show, &mut sink);
         self.perf.expr.apply(&self.patch, self.solo, t, &mut cmds);
         for c in cmds {
             self.send(c);
@@ -1423,8 +1489,19 @@ impl DroneApp {
         }
     }
 
-    /// The computer keyboard plays the Keys (in either view), unless a name is being typed.
-    fn keyboard(&mut self, ui: &Ui) {
+    /// The computer keyboard plays the Keys (in either view and from the Keys window), unless a name is
+    /// being typed. Returns whether this window has the keyboard.
+    fn keyboard(&mut self, ui: &Ui) -> bool {
+        let focused = ui.input(|i| i.focused);
+        if !focused || self.modal.is_some() || ui.ctx().egui_wants_keyboard_input() {
+            return false;
+        }
+        self.with_sink(|perf, patch, sink| perf.keys.keyboard(ui, patch, sink));
+        true
+    }
+
+    /// Run something that plays notes, then send its commands and show its message.
+    fn with_sink(&mut self, f: impl FnOnce(&mut Perf, &mut Patch, &mut Sink)) {
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
         let mut lcd_msg = None;
@@ -1434,17 +1511,132 @@ impl DroneApp {
             now: now(),
             lcd: &mut lcd_msg,
         };
-        if self.modal.is_some() || ui.ctx().egui_wants_keyboard_input() || !ui.input(|i| i.focused) {
-            self.perf.keys.release_keyboard(&self.patch, &mut sink);
-        } else {
-            self.perf.keys.keyboard(ui, &mut self.patch, &mut sink);
-        }
+        f(&mut self.perf, &mut self.patch, &mut sink);
         for c in cmds {
             self.send(c);
         }
         if let Some((a, b)) = lcd_msg {
             self.touch(&a, &b);
         }
+    }
+
+    /// The plates or the Keys in their own window. It scales its section to fit, can stay on top of
+    /// other windows (Pin), and docks back into the Play view with Dock or by closing it. Returns whether
+    /// it has the keyboard.
+    fn popout(&mut self, ctx: &egui::Context, which: Pop, th: &Theme) -> bool {
+        let design = which.design();
+        let pin = match which {
+            Pop::Expr => self.s.pin_expr,
+            Pop::Keys => self.s.pin_keys,
+        };
+        let id = egui::ViewportId::from_hash_of(("pop", which.title()));
+        let builder = egui::ViewportBuilder::default()
+            .with_title(format!("{} · Drone Box", which.title()))
+            .with_app_id("drone-box")
+            .with_inner_size(design * 0.75)
+            .with_min_inner_size(design * 0.3)
+            .with_icon(crate::icon::icon())
+            .with_window_level(if pin {
+                egui::WindowLevel::AlwaysOnTop
+            } else {
+                egui::WindowLevel::Normal
+            });
+        let mut keyboard = false;
+        ctx.show_viewport_immediate(id, builder, |ui, _class| {
+            let ctx = ui.ctx().clone();
+            set_visuals(&ctx, th);
+            {
+                let screen = ui.max_rect();
+                ui.painter().rect_filled(screen, 0, th.page);
+                let s = (screen.width() / design.x).min(screen.height() / design.y);
+                let shift = screen.center() - design * s / 2.0;
+                let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
+                let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new(("pop-layer", which.title())));
+                ctx.set_transform_layer(layer, t);
+                // The section's design x runs from 34; its top edge is 24 down.
+                let o = Vec2::new(-34.0, 0.0);
+                let space = Space { o, t };
+                let mouse = match which {
+                    Pop::Expr => &mut self.perf.mouse_expr,
+                    Pop::Keys => &mut self.perf.mouse_keys,
+                };
+                let contacts = contacts(ui, space, mouse);
+                let area = Rect::from_min_size(Pos2::ZERO, design);
+                let mut touch = None;
+                let mut dock = false;
+                ui.scope_builder(egui::UiBuilder::new().layer_id(layer).max_rect(area), |ui| {
+                    ui.set_clip_rect(area);
+                    draw_panel_bg(ui.painter(), area, th);
+                    let mut cx = Cx {
+                        ui,
+                        th: *th,
+                        o,
+                        touch: &mut touch,
+                    };
+                    let t_now = now();
+                    let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
+                    let mut cmds = Vec::new();
+                    let mut lcd_msg = None;
+                    let mut sink = Sink {
+                        cmds: &mut cmds,
+                        voices,
+                        now: t_now,
+                        lcd: &mut lcd_msg,
+                    };
+                    match which {
+                        Pop::Expr => self.perf.draw_expr(
+                            &mut cx,
+                            24.0,
+                            &mut self.patch,
+                            &self.loaded,
+                            self.solo,
+                            t_now,
+                            sink.cmds,
+                        ),
+                        Pop::Keys => self
+                            .perf
+                            .draw_keys(&mut cx, 24.0, &mut self.patch, &self.loaded, &mut sink),
+                    }
+                    // Dock and Pin on the section's top edge.
+                    let w = tab_width(&cx, "Dock");
+                    dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
+                    if tab(&mut cx, 1854.0 - w - 6.0, 24.0, "Pin", pin, "pin") {
+                        match which {
+                            Pop::Expr => self.s.pin_expr = !pin,
+                            Pop::Keys => self.s.pin_keys = !pin,
+                        }
+                        let what = if pin { "Not on top" } else { "On top" };
+                        cx.touch_lcd(&format!("{} window", which.title()), what);
+                    }
+                    let show = (which == Pop::Expr, which == Pop::Keys);
+                    self.perf
+                        .gestures(cx.ui, space, &contacts, &mut self.patch, show, &mut sink);
+                    if which == Pop::Expr {
+                        self.perf.expr.apply(&self.patch, self.solo, t_now, sink.cmds);
+                    }
+                    for c in cmds {
+                        self.send(c);
+                    }
+                    if let Some((a, b)) = lcd_msg {
+                        self.touch(&a, &b);
+                    }
+                });
+                if let Some(t) = touch {
+                    self.touch(&t.name, &t.value);
+                }
+                if which == Pop::Keys {
+                    keyboard = self.keyboard(ui);
+                }
+                // Dock, or closing the window, brings the section back into the Play view.
+                if dock || ctx.input(|i| i.viewport().close_requested()) {
+                    match which {
+                        Pop::Expr => self.s.pop_expr = false,
+                        Pop::Keys => self.s.pop_keys = false,
+                    }
+                }
+            }
+        });
+        keyboard
     }
 
     /// The Save / Delete prompts and the Audio setup window.

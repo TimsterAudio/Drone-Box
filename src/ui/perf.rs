@@ -99,7 +99,30 @@ pub struct Contact {
 
 /// This frame's contacts. Touches come one by one (so several fingers play at once); the mouse is used
 /// only when no touch is active, since egui also turns the first touch into mouse movements.
-pub fn contacts(ui: &Ui, o: Vec2, mouse_held: &mut bool) -> Vec<Contact> {
+/// Where the design coordinates sit in a window: the drawing offset `o`, then the layer's transform (the
+/// identity in the main window; a scale and a shift in a pop-out window, which fits its own size).
+#[derive(Clone, Copy)]
+pub struct Space {
+    pub o: Vec2,
+    pub t: egui::emath::TSTransform,
+}
+
+impl Space {
+    pub fn plain(o: Vec2) -> Self {
+        Space {
+            o,
+            t: egui::emath::TSTransform::IDENTITY,
+        }
+    }
+    pub fn to_design(&self, global: Pos2) -> Pos2 {
+        self.t.inverse() * global - self.o
+    }
+    pub fn to_global(&self, design: Pos2) -> Pos2 {
+        self.t * (design + self.o)
+    }
+}
+
+pub fn contacts(ui: &Ui, space: Space, mouse_held: &mut bool) -> Vec<Contact> {
     ui.input(|i| {
         let shift = i.modifiers.shift;
         let mut out = Vec::new();
@@ -117,7 +140,7 @@ pub fn contacts(ui: &Ui, o: Vec2, mouse_held: &mut bool) -> Vec<Contact> {
                 };
                 out.push(Contact {
                     id: id.0.wrapping_add(1),
-                    pos: *pos - o,
+                    pos: space.to_design(*pos),
                     phase,
                     force: *force,
                     shift,
@@ -131,7 +154,7 @@ pub fn contacts(ui: &Ui, o: Vec2, mouse_held: &mut bool) -> Vec<Contact> {
         let p = &i.pointer;
         let pos = p.interact_pos().or(p.latest_pos());
         if let Some(pos) = pos {
-            let pos = pos - o;
+            let pos = space.to_design(pos);
             if p.primary_pressed() {
                 *mouse_held = true;
                 out.push(Contact {
@@ -168,9 +191,9 @@ pub fn contacts(ui: &Ui, o: Vec2, mouse_held: &mut bool) -> Vec<Contact> {
 
 /// True when a popup or window is over this point (a menu's list, the Audio window, a prompt), so a press
 /// there isn't meant for the strips or plates.
-fn covered(ui: &Ui, o: Vec2, pos: Pos2) -> bool {
+fn covered(ui: &Ui, space: Space, pos: Pos2) -> bool {
     ui.ctx()
-        .layer_id_at(pos + o)
+        .layer_id_at(space.to_global(pos))
         .is_some_and(|l| l.order != egui::Order::Background)
 }
 
@@ -876,7 +899,10 @@ impl ExprUi {
 pub struct Perf {
     pub keys: KeysUi,
     pub expr: ExprUi,
+    /// Whether the mouse is pressed in the main window and in each pop-out window.
     pub mouse_held: bool,
+    pub mouse_expr: bool,
+    pub mouse_keys: bool,
 }
 
 /// Brushed metal, for the plates.
@@ -1669,7 +1695,13 @@ impl Perf {
                 .input(|i| i.pointer.button_double_clicked(egui::PointerButton::Primary))
         {
             if let Some(pos) = cx.ui.input(|i| i.pointer.interact_pos()) {
-                let pos = pos - cx.o;
+                // Pointer positions are in window coordinates; this section may be in a scaled layer.
+                let to_global = cx
+                    .ui
+                    .ctx()
+                    .layer_transform_to_global(cx.ui.layer_id())
+                    .unwrap_or_default();
+                let pos = to_global.inverse() * pos - cx.o;
                 if bed.contains(pos) {
                     let i = self.keys.strip_at(pos.x);
                     if let Some(t) = p.keys["tune"].get_mut(i) {
@@ -1685,14 +1717,14 @@ impl Perf {
     pub fn gestures(
         &mut self,
         ui: &Ui,
-        o: Vec2,
+        space: Space,
         contacts: &[Contact],
         p: &mut Patch,
         show: (bool, bool),
         out: &mut Sink,
     ) {
         for c in contacts {
-            if c.phase == Phase::Start && covered(ui, o, c.pos) {
+            if c.phase == Phase::Start && covered(ui, space, c.pos) {
                 continue;
             }
             if show.0 {

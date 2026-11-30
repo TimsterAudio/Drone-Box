@@ -1,0 +1,369 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Drone Box Looks</title>
+<style>
+@font-face{font-family:Barlow;src:url(../assets/fonts/BarlowSemiCondensed-SemiBold.ttf)}
+@font-face{font-family:BarlowB;src:url(../assets/fonts/BarlowSemiCondensed-Bold.ttf)}
+@font-face{font-family:Michroma;src:url(../assets/fonts/Michroma-Regular.ttf)}
+@font-face{font-family:Mono;src:url(../assets/fonts/ShareTechMono-Regular.ttf)}
+@font-face{font-family:Grotesk;src:url(../assets/fonts/SpaceGrotesk-Medium.ttf)}
+@font-face{font-family:GroteskB;src:url(../assets/fonts/SpaceGrotesk-Bold.ttf)}
+@font-face{font-family:Hanken;src:url(../assets/fonts/HankenGrotesk-Regular.ttf)}
+@font-face{font-family:HankenS;src:url(../assets/fonts/HankenGrotesk-SemiBold.ttf)}
+@font-face{font-family:HankenB;src:url(../assets/fonts/HankenGrotesk-Bold.ttf)}
+@font-face{font-family:Chivo;src:url(../assets/fonts/ChivoMono-Regular.ttf)}
+body{margin:0;background:#e9e5dc;font-family:Hanken,sans-serif;color:#222}
+.tile{display:flex;gap:28px;align-items:flex-start;padding:22px 28px;border-bottom:1px solid #d3cdbf}
+.tile svg{flex:none;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.note{width:330px}
+.note h2{font-family:HankenB;margin:4px 0 2px;font-size:22px;letter-spacing:.04em;text-transform:uppercase}
+.note .insp{color:#6d685c;margin-bottom:10px;font-size:14px}
+.note p{font-size:14.5px;line-height:1.45;margin:6px 0}
+.note b{font-family:HankenB}
+</style></head><body>
+<div style="padding:22px 28px 6px;max-width:1100px">
+<h1 style="font-family:HankenB;margin:0 0 6px">Drone Box looks</h1>
+<p style="font-size:15px;line-height:1.5">Mock-ups for review (29 November 2026): each look changes the hardware, not just the colours: knobs, keys or switches, faders, how sections are framed, and the display technology. The same slice of the panel is drawn in each: the top strip, two oscillator strips, LFO 1 and the filter. They build on TAW-Panel's skins review (2026-10-13), pushed further toward their inspirations, plus the TAW hi-fi look from TAW Equaliser 0.3.5. Look names are Drone Box's own; the instruments that inspired them stay in these notes, never on the panel.</p><p style="font-size:15px;line-height:1.5"><b>Outcome (29 November 2026):</b> Ivory (all sliders and toggles) was dropped; the other nine are built, in TAW-Panel 0.6.0 for any Box instrument, and are Drone Box's <b>Look</b> menu.</p></div>
+<div id="out"></div>
+<script>
+const W = 1100, H = 430;
+const NOTE_RATIOS = ['1/1', '3/2'];
+
+// ---------- primitives ----------
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const txt = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-family="${o.f || 'Barlow'}" font-size="${o.s || 11}" fill="${o.c || '#ece8dd'}" text-anchor="${o.a || 'middle'}" letter-spacing="${o.ls ?? 1.3}" ${o.extra || ''}>${esc(o.up === false ? s : String(s).toUpperCase())}</text>`;
+let gid = 0;
+const grad = (stops, vertical = true) => { const id = 'g' + (gid++); return [id, `<linearGradient id="${id}" x1="0" y1="0" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>`]; };
+const rgrad = (stops, cx = .35, cy = .3) => { const id = 'g' + (gid++); return [id, `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r=".75">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</radialGradient>`]; };
+const ang = v => (-135 + 270 * v) * Math.PI / 180;
+const pt = (x, y, r, a) => [x + r * Math.sin(a), y - r * Math.cos(a)];
+
+// ---------- knobs ----------
+function knob(L, x, y, r, v, fam, label, value) {
+  let s = '';
+  const k = L.knob;
+  const ticks = (n, r0, r1, col, w = 1.2) => { let t = ''; for (let i = 0; i <= n; i++) { const a = ang(i / n); const [x0, y0] = pt(x, y, r0, a), [x1, y1] = pt(x, y, r1, a); t += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${w}"/>`; } return t; };
+  const pointer = (col, r0, r1, w = 2.6) => { const a = ang(v); const [x0, y0] = pt(x, y, r0, a), [x1, y1] = pt(x, y, r1, a); return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${w}" stroke-linecap="round"/>`; };
+  if (k === 'jupiter') {
+    s += ticks(10, r + 4, r + 8, L.tick);
+    s += `<circle cx="${x}" cy="${y + 3}" r="${r + 1}" fill="rgba(0,0,0,.45)"/>`;
+    for (let i = 0; i < 48; i++) { const a0 = i / 48 * 2 * Math.PI, a1 = (i + 1) / 48 * 2 * Math.PI; s += `<path d="M${x} ${y} L${x + r * Math.cos(a0)} ${y + r * Math.sin(a0)} A${r} ${r} 0 0 1 ${x + r * Math.cos(a1)} ${y + r * Math.sin(a1)}Z" fill="${i % 2 ? '#2c2c2c' : '#060606'}"/>`; }
+    const [g, d] = rgrad([[0, shade(fam, .3)], [.55, fam], [1, shade(fam, -.6)]]); s += `<defs>${d}</defs><circle cx="${x}" cy="${y}" r="${r * .7}" fill="url(#${g})"/>`;
+    s += pointer('#f4f0e6', r * .16, r * .9);
+  } else if (k === 'silverskirt') {               // black cap, silver skirt with lines (Oberheim)
+    s += ticks(10, r + 4, r + 8, L.tick);
+    const [g, d] = rgrad([[0, '#f4f4f2'], [.6, '#b9bab8'], [1, '#7c7d7b']], .4, .3); s += `<defs>${d}</defs><circle cx="${x}" cy="${y + 2}" r="${r + 1}" fill="rgba(0,0,0,.5)"/><circle cx="${x}" cy="${y}" r="${r}" fill="url(#${g})"/>`;
+    for (let i = 0; i <= 10; i++) { const a = ang(i / 10); const [x0, y0] = pt(x, y, r * .78, a), [x1, y1] = pt(x, y, r * .96, a); s += `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="#333" stroke-width=".8"/>`; }
+    s += `<circle cx="${x}" cy="${y}" r="${r * .7}" fill="#141414"/>` + pointer('#fff', r * .1, r * .66, 2.2);
+  } else if (k === 'aluminium') {                 // black knurled, brushed aluminium top (Prophet)
+    s += ticks(10, r + 4, r + 8, L.tick);
+    s += `<circle cx="${x}" cy="${y + 3}" r="${r + 1}" fill="rgba(0,0,0,.5)"/><circle cx="${x}" cy="${y}" r="${r}" fill="#0d0d0d"/>`;
+    for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * Math.PI; s += `<line x1="${x + r * .82 * Math.cos(a)}" y1="${y + r * .82 * Math.sin(a)}" x2="${x + r * Math.cos(a)}" y2="${y + r * Math.sin(a)}" stroke="#2e2e2e" stroke-width="1.6"/>`; }
+    const [g, d] = rgrad([[0, '#f2f2ef'], [.5, '#c8c8c4'], [1, '#8e8f8b']], .45, .35); s += `<defs>${d}</defs><circle cx="${x}" cy="${y}" r="${r * .62}" fill="url(#${g})"/>` + pointer('#111', r * .05, r * .6, 2.2);
+  } else if (k === 'moog') {                       // black knob, silver numbered skirt
+    for (let i = 0; i <= 10; i++) { const a = ang(i / 10); const [tx, ty] = pt(x, y, r + 11, a); s += `<text x="${tx}" y="${ty + 3}" font-family="HankenS" font-size="8" fill="${L.legend}" text-anchor="middle">${i}</text>`; }
+    const [g, d] = rgrad([[0, '#e6e6e3'], [.7, '#a9aaa7'], [1, '#6d6e6b']], .4, .3); s += `<defs>${d}</defs><circle cx="${x}" cy="${y + 2}" r="${r + 2}" fill="rgba(0,0,0,.5)"/><circle cx="${x}" cy="${y}" r="${r + 1}" fill="url(#${g})"/>`;
+    s += `<circle cx="${x}" cy="${y}" r="${r * .8}" fill="#151515"/><circle cx="${x}" cy="${y}" r="${r * .66}" fill="#1f1f1f" stroke="#2c2c2c"/>` + pointer('#f2f0ea', r * .2, r * .78, 2.4);
+  } else if (k === 'whiteskirt') {                 // small black knob, white skirt (MS-20)
+    s += ticks(10, r + 3, r + 7, L.tick);
+    s += `<circle cx="${x}" cy="${y + 2}" r="${r}" fill="rgba(0,0,0,.5)"/><circle cx="${x}" cy="${y}" r="${r}" fill="#ecebe6"/><circle cx="${x}" cy="${y}" r="${r * .66}" fill="#121212"/>`;
+    const a = ang(v); const [x1, y1] = pt(x, y, r, a); s += `<line x1="${x}" y1="${y}" x2="${x1}" y2="${y1}" stroke="#121212" stroke-width="3"/>` + pointer('#fff', r * .1, r * .6, 2);
+  } else if (k === 'flat') {                       // DX7-ish flat rotary (no bevel), coloured index
+    s += `<circle cx="${x}" cy="${y}" r="${r + 3}" fill="none" stroke="${L.tick}" stroke-width="1"/><circle cx="${x}" cy="${y}" r="${r}" fill="#2a221d" stroke="#120e0b" stroke-width="2"/>` + pointer(fam, r * .3, r * .92, 3);
+  } else if (k === 'buchla') {                     // small black knob with a coloured cap
+    s += ticks(10, r + 3, r + 6, L.tick, 1);
+    s += `<circle cx="${x}" cy="${y + 2}" r="${r}" fill="rgba(0,0,0,.5)"/><circle cx="${x}" cy="${y}" r="${r}" fill="#151515"/><circle cx="${x}" cy="${y}" r="${r * .55}" fill="${fam}"/>` + pointer('#fff', r * .55, r * .95, 2.2);
+  } else if (k === 'taw') {                        // flat disc with an accent arc (TAW hi-fi)
+    const a0 = ang(0), a1 = ang(v); const [x0, y0] = pt(x, y, r + 4, a0), [x1, y1] = pt(x, y, r + 4, a1), [xe, ye] = pt(x, y, r + 4, ang(1));
+    s += `<path d="M${x0} ${y0} A${r + 4} ${r + 4} 0 1 1 ${xe} ${ye}" fill="none" stroke="${L.groove}" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<path d="M${x0} ${y0} A${r + 4} ${r + 4} 0 ${v > 2 / 3 ? 1 : 0} 1 ${x1} ${y1}" fill="none" stroke="${L.accent}" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<circle cx="${x}" cy="${y + 1.5}" r="${r - 1}" fill="rgba(0,0,0,.18)"/><circle cx="${x}" cy="${y}" r="${r - 1}" fill="${L.thumb}" stroke="${L.line}"/>` + pointer(L.text, r * .2, r * .75, 2.2);
+  }
+  // label and readout
+  const ly = y + r + (k === 'moog' ? 22 : 16);
+  s += txt(x, ly, label, {f: L.legendFont, s: L.legendSize || 10.5, c: L.legend, up: L.upper !== false, ls: L.upper === false ? .2 : 1.2});
+  if (value != null) s += readout(L, x, ly + 6, value);
+  return s;
+}
+function shade(hex, t) { const n = parseInt(hex.slice(1), 16); let [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255]; const m = t > 0 ? 255 : 0; t = Math.abs(t); [r, g, b] = [r, g, b].map(c => Math.round(c + (m - c) * t)); return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1); }
+
+function readout(L, x, y, s) {
+  const d = L.display; const w = Math.max(34, s.length * 7 + 10);
+  if (d.kind === 'paper') return txt(x, y + 11, s, {f: 'Chivo', s: 11, c: L.text, up: false, ls: 0});
+  return `<rect x="${x - w / 2}" y="${y}" width="${w}" height="15" rx="2" fill="${d.bezel || '#000'}"/><rect x="${x - w / 2 + 1}" y="${y + 1}" width="${w - 2}" height="13" rx="1.5" fill="${d.bg}"/>` +
+    txt(x, y + 11.5, s, {f: 'Mono', s: 11, c: d.ink, ls: .4, extra: d.glow ? `filter="url(#glow-${d.id})"` : ''});
+}
+
+// ---------- keys ----------
+function key(L, x, y, w, label, on, role) {
+  const kk = L.key, col = L.keys[role] || L.keys.cream;
+  let s = '';
+  const lab = () => txt(x + w / 2, y + 31, label, {f: L.legendFont, s: 9, c: L.legend, up: L.upper !== false, ls: L.upper === false ? .2 : .9});
+  const led = (cx, cy) => on ? `<circle cx="${cx}" cy="${cy}" r="6" fill="${L.led}" opacity=".18"/><circle cx="${cx}" cy="${cy}" r="3" fill="${L.led}"/>` : `<circle cx="${cx}" cy="${cy}" r="3" fill="${shade(L.led, -.78)}"/>`;
+  if (kk === 'jupiter' || kk === 'square' || kk === 'membrane') {
+    if (kk === 'square' && w > 26) { x += (w - 26) / 2; w = 26; }
+    const r = kk === 'membrane' ? 1 : 2, h = kk === 'square' ? w : 18;
+    const [g, d] = grad(kk === 'membrane' ? [[0, col], [1, col]] : [[0, shade(col, .25)], [.2, col], [.85, col], [1, shade(col, -.15)]]);
+    s += `<defs>${d}</defs>` + (kk !== 'membrane' ? `<rect x="${x}" y="${y + 3}" width="${w}" height="${h}" rx="${r}" fill="rgba(0,0,0,.55)"/>` : '') + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="url(#${g})" stroke="${kk === 'membrane' ? shade(col, -.25) : '#000'}"/>`;
+    if (kk === 'membrane') s += `<rect x="${x + 3}" y="${y + 3}" width="${w - 6}" height="${h - 6}" fill="none" stroke="${shade(col, .2)}" stroke-width=".7"/>`;
+    s += led(x + w / 2, y - 8);
+    return s + (kk === 'square' ? txt(x + w / 2, y + h + 13, label, {f: L.legendFont, s: 9, c: L.legend, ls: .9}) : lab());
+  }
+  if (kk === 'rocker') {                           // Minimoog rocker: tilted up when on
+    const h = 26, xm = x + w / 2 - 7;
+    s += `<rect x="${xm - 2}" y="${y - 6}" width="18" height="${h + 6}" rx="2" fill="#050505"/>`;
+    const top = on ? shade(col, .15) : shade(col, -.35), bot = on ? shade(col, -.35) : shade(col, .1);
+    s += `<rect x="${xm}" y="${y - 4}" width="14" height="${h / 2 + 1}" rx="1.5" fill="${top}"/><rect x="${xm}" y="${y - 3 + h / 2}" width="14" height="${h / 2 - 1}" rx="1.5" fill="${bot}"/>`;
+    s += `<line x1="${xm}" y1="${y - 3 + h / 2}" x2="${xm + 14}" y2="${y - 3 + h / 2}" stroke="#000" stroke-width="1"/>`;
+    return s + txt(x + w / 2, y + h + 12, label, {f: L.legendFont, s: 9, c: L.legend, ls: .9});
+  }
+  if (kk === 'toggle') {                           // ARP-style bat toggle
+    const cx = x + w / 2;
+    s += `<circle cx="${cx}" cy="${y + 8}" r="7" fill="#c9c6bd" stroke="#555"/><circle cx="${cx}" cy="${y + 8}" r="4" fill="#8c8a84"/>`;
+    const ty = on ? y - 8 : y + 24;
+    s += `<line x1="${cx}" y1="${y + 8}" x2="${cx}" y2="${ty}" stroke="#d8d6cf" stroke-width="4" stroke-linecap="round"/><line x1="${cx}" y1="${y + 8}" x2="${cx}" y2="${ty}" stroke="#7c7a74" stroke-width="1.2"/>`;
+    return s + txt(cx, y + 40, label, {f: L.legendFont, s: 9, c: L.legend, ls: .9});
+  }
+  if (kk === 'round') {                            // Buchla lit round button
+    const cx = x + w / 2;
+    s += `<circle cx="${cx}" cy="${y + 9}" r="9" fill="#111"/><circle cx="${cx}" cy="${y + 9}" r="6.5" fill="${on ? col : shade(col, -.7)}"/>` + (on ? `<circle cx="${cx}" cy="${y + 9}" r="12" fill="${col}" opacity=".18"/>` : '');
+    return s + txt(cx, y + 31, label, {f: L.legendFont, s: 9, c: L.legend, ls: .9});
+  }
+  return s;
+}
+// TAW: a segmented control in place of a radio row
+function segmented(L, x, y, labels, sel, wEach) {
+  let s = `<rect x="${x}" y="${y}" width="${wEach * labels.length}" height="22" rx="6" fill="${L.well}" stroke="${L.line}"/>`;
+  labels.forEach((l, i) => {
+    if (i === sel) s += `<rect x="${x + i * wEach + 2}" y="${y + 2}" width="${wEach - 4}" height="18" rx="5" fill="${L.raised}" stroke="${L.line}"/>`;
+    s += txt(x + i * wEach + wEach / 2, y + 15, l, {f: i === sel ? 'HankenS' : 'Hanken', s: 10.5, c: i === sel ? L.text : L.dim, up: false, ls: 0});
+  });
+  return s;
+}
+function sw(L, x, y, on) {   // TAW switch
+  return `<rect x="${x}" y="${y}" width="30" height="17" rx="8.5" fill="${on ? L.accent : L.groove}"/><circle cx="${on ? x + 21.5 : x + 8.5}" cy="${y + 8.5}" r="6.5" fill="#fff"/>`;
+}
+function radio(L, xs, y, w, labels, sel, role) {
+  return labels.map((l, i) => key(L, xs[i], y, w, l, i === sel, role)).join('');
+}
+
+// ---------- faders ----------
+function fader(L, x, y0, y1, v, label, value, famCol) {
+  const f = L.fader; let s = '';
+  const yc = y1 - (y1 - y0) * v;
+  if (f === 'taw') {
+    s += `<rect x="${x - 3}" y="${y0}" width="6" height="${y1 - y0}" rx="3" fill="${L.groove}"/><rect x="${x - 3}" y="${yc}" width="6" height="${y1 - yc}" rx="3" fill="${L.accent}"/>`;
+    s += `<rect x="${x - 11}" y="${yc - 7}" width="22" height="14" rx="5" fill="${L.thumb}" stroke="${L.line}"/><line x1="${x - 6}" y1="${yc}" x2="${x + 6}" y2="${yc}" stroke="${L.dim}"/>`;
+  } else {
+    for (let i = 0; i <= 10; i++) { const yy = y0 + (y1 - y0) * i / 10; const wd = i % 5 ? 1 : 2; s += `<line x1="${x - 15}" y1="${yy}" x2="${x - 9}" y2="${yy}" stroke="${L.tick}" stroke-width="${wd}"/><line x1="${x + 9}" y1="${yy}" x2="${x + 15}" y2="${yy}" stroke="${L.tick}" stroke-width="${wd}"/>`; }
+    s += `<rect x="${x - 3}" y="${y0 - 3}" width="6" height="${y1 - y0 + 6}" rx="3" fill="#000"/>`;
+    let capTop = '#505050', capMid = '#0b0b0b', line = famCol || '#f4f0e6', cw = 26, ch = 22;
+    if (f === 'silver') { capTop = '#e6e6e3'; capMid = '#8f908c'; line = '#111'; }
+    if (f === 'coloured') { capTop = shade(famCol, .3); capMid = famCol; line = '#111'; cw = 20; ch = 26; }
+    if (f === 'flat') { capTop = '#6a625a'; capMid = '#4d453e'; line = '#cfc7b8'; cw = 22; ch = 14; }
+    const [g, d] = grad([[0, capTop], [.45, capMid], [.55, capMid], [1, capTop]]);
+    s += `<defs>${d}</defs><rect x="${x - cw / 2}" y="${yc - ch / 2 + 3}" width="${cw}" height="${ch}" rx="2" fill="rgba(0,0,0,.5)"/><rect x="${x - cw / 2}" y="${yc - ch / 2}" width="${cw}" height="${ch}" rx="2" fill="url(#${g})" stroke="#000"/><rect x="${x - cw / 2 + 4}" y="${yc - 1}" width="${cw - 8}" height="2" fill="${line}"/>`;
+  }
+  s += txt(x, y1 + 22, label, {f: L.legendFont, s: L.legendSize || 10.5, c: L.legend, up: L.upper !== false, ls: L.upper === false ? .2 : 1.2});
+  s += readout(L, x, y1 + 28, value);
+  return s;
+}
+
+// ---------- sections ----------
+function section(L, x, y, w, h, title, tint) {
+  const k = L.section; let s = '';
+  if (k === 'jupiter') {
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="none" stroke="${L.frame}"/>`;
+    const tw = title.length * 8.6 + 14;
+    s += `<rect x="${x + 8}" y="${y - 8}" width="${tw}" height="16" fill="${L.panel}"/>` + txt(x + 14, y + 4, title, {f: 'BarlowB', s: 12, c: L.legend, a: 'start', ls: 2.4});
+  } else if (k === 'rule') {                       // Oberheim: a pale blue rule with the title above
+    s += txt(x, y + 4, title, {f: 'BarlowB', s: 12, c: L.legend, a: 'start', ls: 2.4}) + `<line x1="${x}" y1="${y + 10}" x2="${x + w}" y2="${y + 10}" stroke="${L.ruleCol}" stroke-width="1.5"/>`;
+  } else if (k === 'band') {                       // Moog: centred white title between lines
+    const tw = title.length * 9 + 24;
+    s += `<line x1="${x}" y1="${y}" x2="${x + w / 2 - tw / 2}" y2="${y}" stroke="${L.legend}" stroke-width="1"/><line x1="${x + w / 2 + tw / 2}" y1="${y}" x2="${x + w}" y2="${y}" stroke="${L.legend}" stroke-width="1"/>` + txt(x + w / 2, y + 4, title, {f: 'HankenB', s: 12, c: L.legend, ls: 2.4});
+    s += `<line x1="${x}" y1="${y}" x2="${x}" y2="${y + 10}" stroke="${L.legend}"/><line x1="${x + w}" y1="${y}" x2="${x + w}" y2="${y + 10}" stroke="${L.legend}"/>`;
+  } else if (k === 'block') {                      // DX7: a coloured block heading
+    s += `<rect x="${x}" y="${y - 9}" width="${w}" height="18" fill="${tint || L.blockCol}"/>` + txt(x + 8, y + 4, title, {f: 'HankenB', s: 11, c: '#f2ece0', a: 'start', ls: 1.6});
+  } else if (k === 'box') {                        // MS-20: white printed box with a reversed title
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${L.legend}" stroke-width="1.2"/>`;
+    const tw = title.length * 8.4 + 16;
+    s += `<rect x="${x}" y="${y}" width="${tw}" height="17" fill="${L.legend}"/>` + txt(x + 8, y + 13, title, {f: 'BarlowB', s: 11.5, c: L.panel, a: 'start', ls: 1.8});
+  } else if (k === 'bar') {                        // ARP: black header bar
+    s += `<rect x="${x}" y="${y - 10}" width="${w}" height="20" fill="#16150f"/>` + txt(x + 10, y + 4, title, {f: 'HankenB', s: 11, c: '#f3efe4', a: 'start', ls: 1.8}) + `<rect x="${x}" y="${y + 10}" width="${w}" height="3" fill="${L.ruleCol}"/>`;
+    s += `<line x1="${x}" y1="${y + 10}" x2="${x}" y2="${y + h}" stroke="#16150f" stroke-width="1.5"/><line x1="${x + w}" y1="${y + 10}" x2="${x + w}" y2="${y + h}" stroke="#16150f" stroke-width="1.5"/>`;
+  } else if (k === 'tile') {                       // Buchla: a filled coloured module
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${tint}" opacity=".92"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="none" stroke="#000" stroke-opacity=".5"/>` + txt(x + 10, y + 16, title, {f: 'HankenB', s: 11.5, c: '#fff', a: 'start', ls: 1.6});
+  } else if (k === 'card') {                       // TAW: a raised card
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${L.raised}" stroke="${L.line}"/>` + txt(x + 12, y + 20, title, {f: 'HankenS', s: 13, c: L.text, a: 'start', up: false, ls: 0});
+  }
+  return s;
+}
+
+// ---------- displays ----------
+function display(L, x, y, w, h, l1, r1, l2, r2) {
+  const d = L.display; let s = '';
+  if (d.kind === 'paper') {
+    s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${d.bg}" stroke="${L.line}"/>`;
+    s += txt(x + 12, y + 22, l1, {f: 'HankenS', s: 14, c: L.text, a: 'start', up: false, ls: 0}) + txt(x + w - 12, y + 22, r1, {f: 'Chivo', s: 13, c: L.accent, a: 'end', up: false, ls: 0});
+    s += txt(x + 12, y + 42, l2, {f: 'Hanken', s: 12, c: L.dim, a: 'start', up: false, ls: 0}) + txt(x + w - 12, y + 42, r2, {f: 'Chivo', s: 12, c: L.dim, a: 'end', up: false, ls: 0});
+    return s;
+  }
+  s += `<rect x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}" rx="4" fill="rgba(255,255,255,.07)"/><rect x="${x - 2}" y="${y - 2}" width="${w + 4}" height="${h + 4}" rx="4" fill="${d.bezel || '#000'}"/><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${d.bg}"/>`;
+  const gl = d.glow ? `filter="url(#glow-${d.id})"` : '';
+  s += txt(x + 12, y + 21, l1, {f: 'Mono', s: 15, c: d.ink, a: 'start', ls: .9, extra: gl}) + txt(x + w - 12, y + 21, r1, {f: 'Mono', s: 15, c: d.ink, a: 'end', ls: .9, extra: gl});
+  s += txt(x + 12, y + 41, l2, {f: 'Mono', s: 15, c: d.ink2 || d.ink, a: 'start', ls: .9, extra: gl}) + txt(x + w - 12, y + 41, r2, {f: 'Mono', s: 15, c: d.ink2 || d.ink, a: 'end', ls: .9, extra: gl});
+  return s;
+}
+
+// ---------- the panel slice ----------
+function panel(L) {
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+  const d = L.display;
+  if (d.glow) s += `<defs><filter id="glow-${d.id}" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="1.3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  // faceplate
+  if (L.faceGrad) { const [g, dd] = grad(L.faceGrad); s += `<defs>${dd}</defs><rect width="${W}" height="${H}" fill="url(#${g})"/>`; }
+  else s += `<rect width="${W}" height="${H}" fill="${L.panel}"/>`;
+  if (L.brushed) for (let x = 0; x < W; x += 3) s += `<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="rgba(255,255,255,.05)"/>`;
+  const cx0 = L.cheeks ? 26 : 0, cx1 = L.cheeks ? W - 26 : W;
+  if (L.cheeks) for (const x of [0, W - 26]) {
+    s += `<rect x="${x}" y="0" width="26" height="${H}" fill="${L.cheeks}"/>`;
+    for (let i = 0; i < 26; i += 1.5) s += `<line x1="${x + i}" y1="0" x2="${x + i + Math.sin(i) * 3}" y2="${H}" stroke="${shade(L.cheeks, i % 3 < 1 ? -.25 : .12)}" stroke-width=".7" opacity=".7"/>`;
+    s += `<rect x="${x}" y="0" width="26" height="${H}" fill="none" stroke="rgba(0,0,0,.5)"/>`;
+  }
+  const X = v => cx0 + (v) * (cx1 - cx0) / W;   // squeeze the layout between the cheeks
+  // nameplate
+  if (L.taw) {
+    s += `<rect x="${X(22)}" y="16" width="214" height="22" rx="5" fill="${L.raised}" stroke="${L.line}"/>` + `<text x="${X(32)}" y="31" font-family="Grotesk" font-size="12" fill="${L.dim}">Timster's Audio Works · <tspan font-family="GroteskB" fill="${L.text}">Drone Box</tspan></text>`;
+    s += txt(X(24), 56, 'DB-6 · Drone synthesizer · V0.6.0', {f: 'HankenS', s: 9, c: L.dim, a: 'start', ls: 2});
+  } else {
+    s += `<rect x="${X(22)}" y="14" width="196" height="22" rx="3" fill="none" stroke="${L.frame}"/>` + `<text x="${X(32)}" y="29" font-family="Grotesk" font-size="12" fill="${L.dim}">Timster's Audio Works · <tspan font-family="GroteskB" fill="${L.legend}">Drone Box</tspan></text>`;
+    if (L.logo === 'moog') s += `<text x="${X(24)}" y="70" font-family="GroteskB" font-size="30" fill="${L.legend}" letter-spacing="-.5">drone box</text>`;
+    else if (L.logo === 'dx') s += `<text x="${X(24)}" y="68" font-family="HankenB" font-size="26" fill="${L.legend}" letter-spacing="1">DB-6 <tspan font-family="HankenS" font-size="11" letter-spacing="2" fill="${L.dim}">DIGITAL DRONE SYNTHESIZER</tspan></text>`;
+    else s += `<text x="${X(24)}" y="68" font-family="Michroma" font-size="25" fill="${L.legend}" letter-spacing="2.5" transform="skewX(-12)" transform-origin="${X(24)} 68">DRONE BOX</text>`;
+    s += txt(X(24), 84, 'DB-6 · Six oscillator drone synthesizer · V0.6.0', {f: 'Barlow', s: 8.5, c: L.dim, a: 'start', ls: 2.2});
+  }
+  s += display(L, X(330), 20, 270, 54, 'TANPURA FIFTHS', 'PLAY', 'FILTER CUTOFF', '1.80 KHZ');
+  // transport / play
+  if (L.taw) { s += sw(L, X(1010), 32, true) + txt(X(1044), 45, 'Play', {f: 'HankenS', s: 13, c: L.text, a: 'start', up: false, ls: 0}); }
+  else s += key(L, X(1000), 36, 64, 'Play / Stop', true, 'red');
+  // patch keys
+  if (L.taw) {
+    ['Save…', 'Random', 'Export…', 'Import…'].forEach((l, i) => { const x = X(640) + i * 78; s += `<rect x="${x}" y="30" width="70" height="24" rx="6" fill="${L.raised}" stroke="${L.line}"/>` + txt(x + 35, 46, l, {f: 'HankenS', s: 11.5, c: L.text, up: false, ls: 0}); });
+  } else ['Save', 'Random', 'Export', 'Import'].forEach((l, i) => { s += key(L, X(640) + i * 66, 42, 50, l, false, i === 1 ? 'yellow' : 'cream'); });
+  // stripe / rule
+  if (L.stripe) L.stripe.forEach((c, i) => { s += `<rect x="${X(22) + i * (X(1078) - X(22)) / L.stripe.length}" y="98" width="${(X(1078) - X(22)) / L.stripe.length + .5}" height="${L.stripeH || 5}" fill="${c}"/>`; });
+  // patch jacks (MS-20)
+  if (L.jacks) { for (let i = 0; i < 4; i++) { const jx = X(904) + i * 22; s += `<circle cx="${jx}" cy="46" r="8" fill="#d7d6d0"/><circle cx="${jx}" cy="46" r="4.2" fill="#050505"/>`; } s += `<path d="M${X(904)} 54 C ${X(904)} 84, ${X(948)} 84, ${X(948)} 54" stroke="#e8b02a" stroke-width="4" fill="none"/>` + txt(X(937), 92, 'EXT IN · OUT', {f: L.legendFont, s: 8, c: L.dim}); }
+
+  // oscillators
+  const oy = 124;
+  const tintOsc = L.tints ? L.tints[0] : null;
+  s += section(L, X(22), oy, X(462) - X(22), 290, 'Oscillators', tintOsc);
+  const vals = [[0.55, 0.5, 0.0, 0.45, 'WARM', '0', '1/1', '0.0¢', 0.7], [0.3, 0.5, 0.64, 0.55, 'WARM', '0', '3/2', '+1.5¢', 0.5]];
+  vals.forEach((v, i) => {
+    const x0 = X(36 + i * 216);
+    const title = `OSC ${i + 1}`;
+    if (L.taw) s += txt(x0 + 6, oy + 48, `Osc ${i + 1}`, {f: 'HankenB', s: 16, c: L.text, a: 'start', up: false, ls: 0}) + `<circle cx="${x0 + 74}" cy="${oy + 43}" r="4" fill="${L.accent}"/>`;
+    else s += txt(x0 + 4, oy + 48, title, {f: L.oscFont || 'Michroma', s: 15, c: L.legend, a: 'start', ls: 1});
+    if (L.taw) { s += sw(L, x0 + 150, oy + 34, true); }
+    else { s += key(L, x0 + 112, oy + 34, 26, 'Mute', false, 'orange') + key(L, x0 + 146, oy + 34, 26, 'Solo', false, 'yellow'); }
+    const kx = [x0 + 34, x0 + 104], ky = [oy + 112, oy + 202];
+    const r = L.knob === 'moog' ? 15 : 17;
+    const fam = L.fam;
+    if (L.fader === 'coloured' && L.knobless) {
+      // ARP: sliders instead of knobs
+      const cols = [L.fam.tone, L.fam.pitch, L.fam.pitch, L.fam.pitch];
+      ['Wave', 'Oct', 'Int', 'Det'].forEach((l, k) => { s += fader(L, x0 + 18 + k * 38, oy + 80, oy + 210, [v[0], v[1], v[2], v[3]][k], l, [v[4], v[5], v[6], v[7]][k], cols[k]); });
+    } else {
+      s += knob(L, kx[0], ky[0], r, v[0], fam.tone, 'Wave', v[4]);
+      s += knob(L, kx[1], ky[0], r, v[1], fam.pitch, 'Octave', v[5]);
+      s += knob(L, kx[0], ky[1], r, v[2], fam.pitch, 'Interval', v[6]);
+      s += knob(L, kx[1], ky[1], r, v[3], fam.pitch, 'Detune', v[7]);
+    }
+    s += fader(L, x0 + 172, oy + 70, oy + 230, v[8], 'Level', Math.round(v[8] * 100) + '%', L.fader === 'coloured' ? '#e9e5da' : null);
+    if (i === 0 && !L.taw && L.section === 'jupiter') s += `<line x1="${x0 + 204}" y1="${oy + 24}" x2="${x0 + 204}" y2="${oy + 278}" stroke="${L.frame}"/>`;
+  });
+
+  // LFO
+  const lx = X(484), lw = X(760) - X(484);
+  s += section(L, lx, oy, lw, 290, 'LFO 1', L.tints ? L.tints[1] : null);
+  if (L.taw) {
+    s += txt(lx + 12, oy + 50, 'Destination', {f: 'Hanken', s: 11, c: L.dim, a: 'start', up: false, ls: 0});
+    s += segmented(L, lx + 12, oy + 58, ['Off', 'Filter', 'Pitch', 'Vol', 'Pan'], 1, 34);
+    s += txt(lx + 12, oy + 112, 'Wave', {f: 'Hanken', s: 11, c: L.dim, a: 'start', up: false, ls: 0});
+    s += segmented(L, lx + 12, oy + 120, ['Sine', 'Tri', 'Sqr', 'Saw'], 0, 34);
+  } else {
+    s += txt(lx + 85, oy + 32, 'Destination', {f: L.legendFont, s: 9.5, c: L.dim, ls: 1.5});
+    s += radio(L, [lx + 12, lx + 45, lx + 78, lx + 111, lx + 144], oy + 60, 27, ['Off', 'Filt', 'Pitch', 'Vol', 'Pan'], 1, 'yellow');
+    s += txt(lx + 85, oy + 128, 'Wave', {f: L.legendFont, s: 9.5, c: L.dim, ls: 1.5});
+    s += radio(L, [lx + 28, lx + 61, lx + 94, lx + 127], oy + 150, 27, ['Sine', 'Tri', 'Sqr', 'Saw'], 0, 'cream');
+  }
+  s += fader(L, lx + lw - 62, oy + 60, oy + 220, 0.35, 'Rate', '14.3 S', L.fader === 'coloured' ? L.fam.mod : L.fam.mod);
+  s += fader(L, lx + lw - 22, oy + 60, oy + 220, 0.3, 'Depth', '30%', L.fam.mod);
+
+  // filter
+  const fx = X(782), fw = X(1078) - X(782);
+  s += section(L, fx, oy, fw, 290, 'Filter', L.tints ? L.tints[2] : null);
+  if (L.taw) {
+    s += txt(fx + 12, oy + 50, 'Type', {f: 'Hanken', s: 11, c: L.dim, a: 'start', up: false, ls: 0});
+    s += segmented(L, fx + 12, oy + 58, ['LPF', 'BPF', 'HPF', 'Notch', 'Ladder'], 0, 52);
+  } else {
+    s += txt(fx + 100, oy + 32, 'Type', {f: L.legendFont, s: 9.5, c: L.dim, ls: 1.5});
+    s += radio(L, [fx + 14, fx + 50, fx + 86, fx + 122, fx + 158], oy + 60, 30, ['LPF', 'BPF', 'HPF', 'Notch', 'Ladder'], 0, 'orange');
+  }
+  if (L.knobless) {
+    s += fader(L, fx + 40, oy + 120, oy + 230, 0.62, 'Cutoff', '1.80 KHZ', L.fam.tone) + fader(L, fx + 90, oy + 120, oy + 230, 0.3, 'Reso', '1.2', L.fam.tone) + fader(L, fx + 140, oy + 120, oy + 230, 0.1, 'Drive', '0%', L.fam.tone);
+  } else {
+    s += knob(L, fx + 56, oy + 168, 26, 0.62, L.fam.tone, 'Cutoff', '1.80 KHZ');
+    s += knob(L, fx + 146, oy + 168, 21, 0.3, L.fam.tone, 'Reso', '1.2');
+    s += knob(L, fx + 228, oy + 168, 21, 0.1, L.fam.tone, 'Drive', '0%');
+  }
+  return s + '</svg>';
+}
+
+// ---------- the looks ----------
+const RED_LED = {id: 'red', kind: 'led', bg: '#110504', ink: '#ff5b36', glow: true};
+const AMBER = {id: 'amber', kind: 'led', bg: '#140b02', ink: '#ffb340', glow: true};
+const VFD = {id: 'vfd', kind: 'led', bg: '#030f10', ink: '#7cf3de', glow: true};
+const BLUE_LED = {id: 'blue', kind: 'led', bg: '#030714', ink: '#6fb4ff', glow: true};
+const DX_LCD = {id: 'lcd', kind: 'lcd', bg: '#9bab8e', ink: '#1a2216', bezel: '#120e0b'};
+const DARK_GLASS = {id: 'glass', kind: 'led', bg: '#0b0b0c', ink: '#e8e6e0', glow: false};
+const JFAM = {pitch: '#4f8cc9', tone: '#5aa86f', mod: '#d24b33'};
+const JKEYS = {red: '#d8432a', orange: '#ec7b24', yellow: '#efc23b', cream: '#e4dcc4', grey: '#48463f'};
+const base = {panel: '#171717', legend: '#ece8dd', dim: '#8e8a81', frame: 'rgba(236,232,221,.3)', tick: '#7c786f', legendFont: 'Barlow',
+  knob: 'jupiter', key: 'jupiter', fader: 'jupiter', section: 'jupiter', display: RED_LED, led: '#ff3a24', keys: JKEYS, fam: JFAM,
+  stripe: ['#d8432a', '#ec7b24', '#efc23b', '#e7e0c9']};
+
+const LOOKS = [
+  {...base, name: 'Panel', insp: 'Roland Jupiter-8, 1981 · today\'s look', note: 'For comparison: what Drone Box looks like now. Knurled knobs with coloured caps, coloured keys with red LEDs above, outlined sections, the four-colour stripe and red LED displays.'},
+  {...base, name: 'Blue Line', insp: 'Oberheim OB-Xa / OB-8, 1981–83', knob: 'silverskirt', key: 'square', fader: 'silver', section: 'rule', ruleCol: '#7fb0e6',
+    stripe: ['#7fb0e6'], stripeH: 2, display: RED_LED, keys: {...JKEYS, orange: '#e9e6df', yellow: '#7fb0e6', cream: '#e9e6df'}, fam: {pitch: '#e9e6df', tone: '#e9e6df', mod: '#7fb0e6'},
+    note: 'Black panel, <b>square white buttons</b> with red LEDs, <b>black knobs with silver line-marked skirts</b>, silver fader caps, and sections marked by <b>pale blue rules</b> instead of boxes. Cool, plain and very legible.'},
+  {...base, name: 'Walnut', insp: 'Sequential Prophet-5, 1978', knob: 'aluminium', cheeks: '#5b371f', stripe: ['#3a3836'], stripeH: 1,
+    keys: {red: '#d2402c', orange: '#e8e2cf', yellow: '#e8e2cf', cream: '#e8e2cf', grey: '#3c3a36'}, fam: {pitch: '#ddd', tone: '#ddd', mod: '#ddd'},
+    note: 'Black panel between <b>walnut end cheeks</b>, <b>black knurled knobs with brushed aluminium tops</b>, cream buttons with red LEDs, and a plain hairline instead of the stripe. The warmest of the synth looks.'},
+  {...base, name: 'Rocker', insp: 'Moog Minimoog Model D, 1970', knob: 'moog', key: 'rocker', section: 'band', logo: 'moog', cheeks: '#6a4226', legendFont: 'HankenS', display: DARK_GLASS,
+    stripe: ['#b8b7b2', '#d7d6d1', '#b8b7b2'], stripeH: 6, keys: {red: '#e3742a', orange: '#e3742a', yellow: '#3d74c0', cream: '#f2f0ea', grey: '#f2f0ea'}, fam: {pitch: '#fff', tone: '#fff', mod: '#fff'},
+    note: 'A walnut case, an aluminium strip under the nameplate, <b>black knobs with silver skirts and printed 0–10 scales</b>, and <b>rocker switches</b> in orange, blue and white instead of keys (no LEDs: a rocker shows its state by how it sits). Section names sit centred between lines. The original had no displays, so the display is plain dark glass.'},
+  {...base, name: 'Patchbay', insp: 'Korg MS-20, 1978', knob: 'whiteskirt', section: 'box', jacks: true, stripe: null,
+    keys: {red: '#d8432a', orange: '#3c3c3c', yellow: '#e9e8e2', cream: '#3c3c3c', grey: '#3c3c3c'}, fam: {pitch: '#fff', tone: '#fff', mod: '#fff'},
+    note: '<b>Printed white boxes</b> round each section with <b>reversed titles</b>, <b>small black knobs with white skirts</b>, and a little <b>patch bay with a yellow cable</b> in the top strip (it could show the audio input and output). Industrial and busy, like the original.'},
+  {...base, name: 'Mocha', insp: 'Yamaha DX7, 1983', panel: '#3b2c24', legend: '#efe6d4', dim: '#b0a28c', frame: 'rgba(239,230,212,.25)', tick: '#8c7a68', knob: 'flat', key: 'membrane', fader: 'flat', section: 'block',
+    blockCol: '#7d2b3a', tints: ['#5f8f7f', '#7d2b3a', '#5f8f7f'], logo: 'dx', display: DX_LCD, stripe: ['#7d2b3a', '#5f8f7f', '#d8cdb2', '#7d2b3a'], stripeH: 3,
+    keys: {red: '#7d2b3a', orange: '#7d2b3a', yellow: '#6aa392', cream: '#6aa392', grey: '#5a4a40'}, fam: {pitch: '#9ed1c0', tone: '#9ed1c0', mod: '#e0889a'}, legendFont: 'HankenS',
+    note: 'Chocolate-brown panel, <b>flat membrane keys</b> in sage green and burgundy, <b>coloured block headings</b>, flat rotaries and flat slider caps, and a <b>grey-green LCD</b> for every display. Early digital, the most unusual of the set.'},
+  {...base, name: 'Prism', insp: 'Buchla 200 series, 1970s', panel: '#121212', knob: 'buchla', key: 'round', section: 'tile', tints: ['#9c3b2c', '#2d5f9e', '#3d7f50'], display: BLUE_LED, led: '#5aa8ff', stripe: ['#d23c2c', '#eec034', '#2e7cd0', '#38a866'],
+    keys: {red: '#ff5a4a', orange: '#ffd24a', yellow: '#ffd24a', cream: '#ffffff', grey: '#aaaaaa'}, fam: {pitch: '#ffd24a', tone: '#ffffff', mod: '#ff8a7a'},
+    note: 'Every section is a <b>colour-coded module</b> (red, blue, green…), with <b>small black knobs with coloured caps</b>, <b>lit round buttons</b> and blue LED displays. Playful and modular.'},
+  {name: 'TAW Linen', insp: 'TAW Equaliser 0.3.5 (the TAW hi-fi look, Linen · Light · Amber)', taw: true, panel: '#f6efe2', faceGrad: [[0, '#f6efe2'], [1, '#eee6d4']], text: '#27281f', dim: '#7c735b', legend: '#27281f', legendFont: 'Hanken', legendSize: 11, upper: false,
+    raised: '#fbf6ec', well: '#e8ddc5', line: '#d6c3a1', accent: '#b8791f', groove: '#e3cf9e', thumb: '#fffaf0', frame: '#d6c3a1', tick: '#c9b48c',
+    knob: 'taw', fader: 'taw', section: 'card', display: {kind: 'paper', bg: '#fffaf0'}, led: '#b8791f', fam: {pitch: '#b8791f', tone: '#b8791f', mod: '#b8791f'}, keys: JKEYS,
+    note: 'The family\'s hi-fi look, as on TAW Equaliser: a warm <b>Linen</b> faceplate, <b>rounded cards</b> for sections, <b>flat knobs with an amber arc</b>, <b>slide switches</b> and <b>segmented controls</b> in place of LED keys, soft-capped sliders, Hanken Grotesk type, and a paper display. Calm and modern rather than vintage.'},
+  {name: 'TAW Graphite', insp: 'TAW Equaliser 0.3.5 (Porcelain · Dark: Graphite)', taw: true, panel: '#1b1c1e', faceGrad: [[0, '#202123'], [1, '#18191b']], text: '#ecebe6', dim: '#8f9096', legend: '#ecebe6', legendFont: 'Hanken', legendSize: 11, upper: false,
+    raised: '#2a2b2e', well: '#141517', line: '#3a3b3f', accent: '#e8a33d', groove: '#3a3b3f', thumb: '#f2f1ec', frame: '#3a3b3f', tick: '#55565b',
+    knob: 'taw', fader: 'taw', section: 'card', display: {kind: 'paper', bg: '#121314'}, led: '#e8a33d', fam: {pitch: '#e8a33d', tone: '#e8a33d', mod: '#e8a33d'}, keys: JKEYS,
+    note: 'The same hi-fi look in its dark build (Porcelain\'s Graphite), with an amber accent, as in the Equaliser\'s dark screenshot.'},
+];
+
+const out = document.getElementById('out');
+out.innerHTML = LOOKS.map(L => `<div class="tile">${panel(L)}<div class="note"><h2>${L.name}</h2><div class="insp">Inspired by ${L.insp}</div><p>${L.note}</p></div></div>`).join('');
+</script></body></html>

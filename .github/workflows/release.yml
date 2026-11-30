@@ -1,84 +1,149 @@
-# Publishes a GitHub release of the browser version when a new version of it reaches main.
+# Publishes a GitHub release of the native app whenever main carries a version (from Cargo.toml) that
+# hasn't been released yet. Bump the version, move Unreleased in CHANGELOG.md into its section, merge to
+# main: the release `vX.Y.Z` appears with the Linux and Windows downloads and that version's changelog
+# as its notes. (The browser version has its own workflow, release-browser.yml.)
 #
-# On a push to main: reads VERSION from browser/drone-box.html. If there's no tag vX.Y.Z yet, it builds the
-# release zip (as TESTING.md describes), tags the commit and creates the release, with the notes taken
-# from that version's section in CHANGELOG.md.
-#
-# Run by hand (Actions > Release > Run workflow) with a commit to release an older version.
+# A release only happens when the version changes, so it runs only on pushes that touch these files. On
+# other branches it builds and packages everything but publishes nothing, so the packaging can be
+# checked first (the packages are in the run's Artifacts).
+
 name: Release
 
 on:
   push:
-    branches: [main]
-    paths: [browser/drone-box.html]
+    paths:
+      - Cargo.toml
+      - CHANGELOG.md
+      - .github/workflows/release.yml
   workflow_dispatch:
-    inputs:
-      commit:
-        description: Commit to release (defaults to the head of main)
-        required: false
-      latest:
-        description: Mark it as the latest release
-        type: boolean
-        default: true
 
-permissions:
-  contents: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  version:
+    name: Check version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      # "true" only once the release exists *with* its downloads attached.
+      exists: ${{ steps.v.outputs.exists }}
+      # create: no release yet. attach: a release was made by hand on GitHub without files, so keep it
+      # and add the packages to it.
+      mode: ${{ steps.v.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.commit || github.sha }}
-          fetch-depth: 0
-
-      - name: Read the version
-        id: v
-        run: |
-          f=drone-box.html; [ -f browser/drone-box.html ] && f=browser/drone-box.html   # browser/ since 0.6
-          v=$(grep -oP "const VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" "$f")
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
-            echo "v$v is already released"; echo "skip=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build the release zip
-        if: steps.v.outputs.skip != 'true'
-        run: |
-          d="Drone-Box-v${{ steps.v.outputs.version }}"
-          mkdir -p "dist/$d"
-          src=.; [ -d browser ] && src=browser
-          cp CHANGELOG.md "dist/$d/"
-          cd "$src"
-          for f in drone-box.html "Drone Box User Guide.html" "Launch on Mac.command" "Launch on Windows.bat" \
-                   "Launch on Linux.sh" README.md TESTING.md testing; do
-            [ -e "$f" ] && cp -r "$f" "$GITHUB_WORKSPACE/dist/$d/"
-          done
-          cd "$GITHUB_WORKSPACE"
-          chmod +x "dist/$d/Launch on Mac.command" "dist/$d/Launch on Linux.sh" 2>/dev/null || true
-          (cd dist && zip -qr "$d.zip" "$d")
-          ls -l dist
-
-      - name: Release notes from the changelog
-        if: steps.v.outputs.skip != 'true'
-        run: |
-          v="${{ steps.v.outputs.version }}"
-          awk -v v="$v" '
-            /^## \[/ { if (on) exit; if (index($0, "## [" v "]") == 1) { on = 1; next } }
-            on' CHANGELOG.md > notes.md
-          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
-          cat notes.md
-
-      - name: Create the release
-        if: steps.v.outputs.skip != 'true'
+      - id: v
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          v="${{ steps.v.outputs.version }}"
-          gh release create "v$v" "dist/Drone-Box-v$v.zip" \
-            --target "${{ steps.v.outputs.sha }}" \
-            --title "Drone Box v$v" \
-            --notes-file notes.md \
-            --latest=${{ github.event_name == 'push' || inputs.latest }}
+          # The workspace version (the app's); the browser version keeps its own in browser/.
+          ver=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if assets=$(gh release view "v$ver" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' 2>/dev/null); then
+            if [ "$assets" -gt 0 ]; then
+              echo "exists=true" >> "$GITHUB_OUTPUT"
+              echo "v$ver is already released with $assets file(s); nothing to publish."
+            else
+              echo "exists=false" >> "$GITHUB_OUTPUT"
+              echo "mode=attach" >> "$GITHUB_OUTPUT"
+              echo "v$ver exists without files; the packages will be attached to it."
+            fi
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "mode=create" >> "$GITHUB_OUTPUT"
+          fi
+
+  linux:
+    name: Package Linux
+    needs: version
+    if: needs.version.outputs.exists == 'false' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Package
+        run: |
+          name="drone-box-${{ needs.version.outputs.version }}-linux-x86_64"
+          mkdir "$name"
+          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md "$name/"
+          tar czf "$name.tar.gz" "$name"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-linux
+          path: drone-box-*.tar.gz
+
+  windows:
+    name: Package Windows
+    needs: version
+    if: needs.version.outputs.exists == 'false' || github.ref != 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "drone-box-${{ needs.version.outputs.version }}-windows-x86_64"
+          New-Item -ItemType Directory $name | Out-Null
+          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md $name
+          Compress-Archive -Path $name -DestinationPath "$name.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-windows
+          path: drone-box-*.zip
+
+  publish:
+    name: Publish release
+    needs: [version, linux, windows]
+    if: github.ref == 'refs/heads/main' && needs.version.outputs.exists == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pkg-*
+          merge-multiple: true
+          path: dist
+      - name: Release notes from CHANGELOG.md
+        run: |
+          ver="${{ needs.version.outputs.version }}"
+          awk -v v="$ver" '/^## \[/ { if (f) exit; if (index($0, "## [" v "]") == 1) { f = 1; next } } f' CHANGELOG.md > notes.md
+          cat >> notes.md <<'NOTES'
+
+          ## Downloads
+
+          - **Windows** (`…-windows-x86_64.zip`): unzip it anywhere and run `drone-box.exe`. Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
+          - **Linux** (`…-linux-x86_64.tar.gz`): extract it and run `./drone-box`. Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems work through their ALSA support.
+
+          The browser version stays at v0.5.0 (fixes only).
+          NOTES
+          cat notes.md
+      - name: Create the release, or attach to the existing one
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver="${{ needs.version.outputs.version }}"
+          if [ "${{ needs.version.outputs.mode }}" = "attach" ]; then
+            gh release upload "v$ver" dist/* --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "v$ver" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "Drone Box v$ver" \
+              --notes-file notes.md \
+              --latest
+          fi

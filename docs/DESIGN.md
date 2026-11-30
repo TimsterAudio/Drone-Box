@@ -2,7 +2,7 @@
 
 The visual language of the Drone Box panel. New controls should follow these rules so the instrument keeps looking like one piece of hardware.
 
-The native panel is the browser panel redrawn in egui, at the same 1920 × 900 design size and the same positions: `src/ui/app.rs` places every section and control at design coordinates, using the widgets in `src/ui/widgets.rs` and `controls.rs` (shared with EQ Box, which took them from this panel). When in doubt, the browser version (`browser/drone-box.html`) is the reference for how something looks.
+The native panel is the browser panel redrawn in egui, at the same 1920 × 900 design size and the same positions: `src/ui/app.rs` places every section and control at design coordinates, using `controls.rs` and the widgets and themes of **TAW-Panel** (the family's shared panel crate, re-exported as `src/ui/widgets.rs` and `theme.rs`), which took them from this panel. When in doubt, the browser version (`browser/drone-box.html`) is the reference for how something looks.
 
 ## Inspiration
 
@@ -13,9 +13,27 @@ Roland Jupiter-series synths (Jupiter-8 and Jupiter-X), in these details:
 - red LED displays
 - the red, orange, yellow and cream stripe
 
-## Panels (themes)
+## Looks
 
-Thirteen panel themes, picked from the **Panel** menu in the top strip and remembered between runs. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, optional wooden end cheeks, and **the displays and LEDs**: the main display, every value readout, the patch and panel menus, Monitor's screens, the output meter and the LEDs above the keys. They're defined in `Theme::new()` in `src/ui/theme.rs`. The names are Drone Box's own; the looks are nods to classic instruments.
+A look changes the hardware, not just the colours: the knobs, the keys or switches, the faders, how sections are framed, the stripe, the logo and the legend type. Nine, picked from the **Look** menu in the top strip and remembered between runs. They live in TAW-Panel (`theme::Look`, drawn by its widgets), so every Box instrument can have them; `docs/looks-review.html` is the reviewed mock-up (Ivory, all sliders and toggles, was dropped). The names are Drone Box's own; the looks are nods to classic instruments, named only here and in the review.
+
+| Look | Knobs | Keys | Sections | Also | A nod to |
+|---|---|---|---|---|---|
+| **Panel** (default) | knurled, coloured caps | coloured keys, LEDs above | outlined, title in the edge | four-colour stripe, slanted logo | Roland Jupiter-8 |
+| **Blue Line** | black on a silver skirt with line marks | square buttons, LEDs | a title over a pale blue rule | silver fader caps, a blue rule for the stripe | Oberheim OB-Xa / OB-8 |
+| **Walnut** | knurled black, brushed aluminium tops | cream keys, LEDs | outlined | wooden cheeks, a hairline | Sequential Prophet-5 |
+| **Rocker** | black on silver skirts with a printed 0–10 scale (big knobs) | rocker switches, no LEDs (they show their state by how they sit) | title centred between lines | wooden cheeks, a metal strip, lower-case logo, plain dark glass displays | Moog Minimoog |
+| **Patchbay** | small black on white skirts | as Panel | printed white boxes, reversed titles | a patch bay with a yellow cable in the top strip | Korg MS-20 |
+| **Mocha** | flat rotaries with a coloured index | flat membrane keys | coloured block headings | flat fader caps, grey-green LCD, a model-number logo | Yamaha DX7 |
+| **Prism** | small black with coloured caps | lit round buttons | colour-coded filled modules | blue LEDs | Buchla 200 |
+| **TAW Linen** | flat discs with an amber arc | rounded keys lit in the accent; segmented controls for the choices; a Play switch | raised rounded cards | Hanken Grotesk in sentence case, soft faders, a paper display | TAW Equaliser 0.3.5 (the hi-fi apps) |
+| **TAW Graphite** | the same, dark | | | | TAW Equaliser, dark |
+
+Every control is in every look, in the same place: a look changes how a control is drawn, never whether it's there. Picking a look puts it in its own colours; the **colours** menu under it can then put any colour theme on it (or go back to "Look's own").
+
+## Colours (themes)
+
+Fifteen colour themes, picked from the **colours** menu under the Look menu. Each one sets the panel colour and finish, the legends and frames, the stripe, the five key colours (by role), the knob skirts, optional wooden end cheeks, and **the displays and LEDs**: the main display, every value readout, the patch and panel menus, Monitor's screens, the output meter and the LEDs above the keys. They're defined in TAW-Panel's `Theme::colours()` (`taw_panel::theme`). The names are Drone Box's own; the looks are nods to classic instruments.
 
 | Theme | Look | Displays and LEDs | A nod to |
 |---|---|---|---|
@@ -32,12 +50,14 @@ Thirteen panel themes, picked from the **Panel** menu in the top strip and remem
 | **Gold** | black panel, gold legends, frames, stripe and pointers | red LED | Sequential Pro-One |
 | **Cobalt** | blue panel, white legends | yellow-green backlit LCD (dark segments) | PPG Wave |
 | **Mint** | dark brown body, membrane-style mint and burgundy keys | grey-green LCD (dark segments) | Yamaha DX7 |
+| **Linen** | warm paper faceplate, dark legends, amber accent | paper | TAW Equaliser's Linen |
+| **Graphite** | dark grey faceplate, light legends, amber accent | paper (dark) | TAW Equaliser's Graphite |
 
 Things that stay the same on every theme: the knob family colours (blue pitch, green tone, red modulation), the black fader caps, the focus ring and the meters' layout. On the red-LED themes the output meter keeps its green, yellow and red segments; on the others it's drawn in the display's own colour, with the top segments in the LED colour.
 
-**Displays** (`Display` in `theme.rs`): `RED_LED`, `AMBER`, `VFD`, `BLUE_LED`, `GREEN_LCD`, `BACKLIT_LCD`. A display is its glass, ink, dim (grid lines) and glow; an LCD has dark ink on light glass and no glow. Menus' drop-down lists stay plain dark menus on every theme, so they're always readable.
+**Displays** (`Display` in TAW-Panel's `theme`): `RED_LED`, `AMBER_LAMP`, `VFD`, `BLUE_LED`, `GREEN_LCD`, `BACKLIT_LCD`, `DARK_GLASS`, and paper (the hi-fi palettes: no bezel, Hanken and Chivo type). A display is its glass, ink, dim (grid lines) and glow; an LCD has dark ink on light glass and no glow. Menus' drop-down lists stay plain dark menus on every theme, so they're always readable.
 
-A new theme: add a `PanelKind` variant **at the end** (the name is saved), add it to `ALL` with a name and blurb, and describe it in `Theme::new()` as changes from the Black base (the `dark()` and `light()` helpers derive legends, frames and ticks from three colours). Keep legends readable on the panel colour, keep the five key roles distinct, and check the readouts are legible on its display.
+A new colour theme or look is made in TAW-Panel (see its CHANGELOG), then the pin in `Cargo.toml` moves. A colour theme: add a `PanelKind` variant **at the end** (the name is saved), add it to `ALL` with a name and blurb, and describe it in `Theme::colours()` as changes from the Black base (the `dark()` and `light()` helpers derive legends, frames and ticks from three colours). Keep legends readable on the panel colour, keep the five key roles distinct, and check the readouts are legible on its display.
 
 ## Type
 
@@ -94,11 +114,13 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 ## Layout
 
 - **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom) to fit the window. It never scrolls and never re-wraps, so it looks the same on a laptop and a large monitor; only the size changes. A window of another shape gets bars at the sides or below.
-- The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Panel theme menu, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
+- The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Look and colours menus, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
 - **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)
-- **Views to come** (steps 2 and 3 of "Going native"): **View › Play** adds the Performance block (sequencer, expression plates, Keys) under row 3, and **View › Perform** floats it in its own always-on-top window. Until then there is only the Panel view, so the View switch isn't shown.
+- **View › Play** adds the **Performance** block under row 3: the expression plates and the Keys (the sequencer joins them in step 3), switched by the Expression and Keys tabs on its top edge (at least one stays on). A **Controls** tab (first on that edge) hides row 3 for room; it's a choice, never the default. The Play view is taller than 900 (about 1,430 with everything shown), and scales to fit the window like the Panel view.
+- **Windows:** a **Window** tab on the Expression and Keys sections (the first one's sits beside the show/hide tabs) opens that section in its own window. The window draws the section at its design size (1852 × 258 or 1852 × 310) scaled to fit, with **Pin** (stay on top, on by default) and **Dock** tabs on its top edge. Closing it docks it. The windows stay open in either view.
+- **Coming in step 3:** the Seq tab, and Monitor's own window.
 - Each oscillator strip has a 2-column grid of small knobs: Wave and Octave, Interval and Detune, Pan and Drift, Fold and FM. A tall Level fader runs beside them, as tall as the grid.
 - **Devices:** desktops and laptops, Windows and Linux.
 
@@ -116,9 +138,9 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
   - otherwise 1% for linear controls (levels, amounts, pan)
   - otherwise 3 significant figures for log controls (Cutoff, Reso, Glide, Rate, times)
 
-## Coming in steps 2 and 3
+## Performance block
 
-These sections describe the browser version's Keys, plates, sequencer and windows. They are the design to follow when they're ported; the native panel doesn't have them yet.
+The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`). The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme. The sequencer and the windows are still to come (step 3), and follow the browser's design when they're ported.
 
 ### Keys
 
@@ -134,7 +156,7 @@ These sections describe the browser version's Keys, plates, sequencer and window
 - Each plate shows its name and (for oscillators) its interval at the top. Readouts sit above the two chips at the foot: ↕ for height, ↔ for sideways. A chip opens the browser's own list. A dotted chip has only one choice.
 - While played: an amber glow up to the height, a white dot under the finger, and a faint vertical line through it. A held plate (Hold) lights its corner LED.
 - The bank's controls sit on the left in a compact block: Swell and Clear (single LED buttons), Release (Spring / Hold), Attack and Return knobs.
-- **Keys / Expression / Both** are tabs on the top edge of the Performance block, next to its Window tab. The same tabs travel with it into the Performance window.
+- A chip opens a small menu of what that axis can play. A dotted chip (one choice) doesn't open.
 
 ### Sequencer
 

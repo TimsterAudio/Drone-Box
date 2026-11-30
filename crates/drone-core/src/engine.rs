@@ -3,10 +3,14 @@
 //! ```text
 //! 6 × osc → level → pan ─┐
 //! noise → level → pan ───┴ bus (×0.22) → filter (biquad or ladder) → amp (tremolo) → swell ─┬─ dry ────────────┐
-//!                                                                                          ├─ delay ⟲ tone ───┤
-//!                                                                                          └─ reverb ─────────┤
-//!                                                         sum → master → limiter → out  ◄─────────────────────┘
+//!                                                                                Keys ──────┼─────────────────┤
+//!                                                                                           ├─ delay ⟲ tone ───┤
+//!                                                                                           └─ reverb ─────────┤
+//!                                                         sum → master → limiter → out  ◄──────────────────────┘
 //! ```
+//!
+//! The Keys (see `keys`) join after the swell, so they sound whether or not the drone plays, and share the
+//! delay and reverb. The expression plates add offsets (see `expr`) to the drone's own settings.
 //!
 //! The panel never touches the engine's insides: it sends [`Params`] (a plain copy of the patch's
 //! numbers), Play / Stop and the solo mask, and a new reverb [`Convolver`] when the decay changes.
@@ -25,6 +29,8 @@ use crate::dsp::rng::Rng;
 use crate::dsp::smooth::Smooth;
 use crate::dsp::wavetable::Wavetables;
 use crate::dsp::{cents, pan_gains};
+use crate::expr::{self, ExprVals};
+use crate::keys::{Keys, KeysParams, MAX_VOICES};
 use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, WAVES};
 
 pub const LFO_OFF: u8 = 0;
@@ -86,6 +92,7 @@ pub struct Params {
     pub delay_mix: f64,
     pub reverb_mix: f64,
     pub volume: f64,
+    pub keys: KeysParams,
 }
 
 impl Params {
@@ -131,6 +138,7 @@ impl Params {
             delay_mix: p.delay.mix,
             reverb_mix: p.reverb.mix,
             volume: p.master.volume,
+            keys: KeysParams::from_value(&p.keys),
         }
     }
 }
@@ -203,6 +211,10 @@ pub struct Engine {
     master: Smooth,
     comp: Compressor,
     peak: f32,
+    keys: Keys,
+    /// The plates' offsets (drift ones aren't glided: drift is a random walk).
+    expr: [Smooth; expr::N],
+    expr_drift: [f64; NUM_OSC],
 }
 
 impl Engine {
@@ -263,6 +275,13 @@ impl Engine {
             master: Smooth::new(0.7),
             comp: Compressor::new(rate),
             peak: 0.0,
+            keys: {
+                let mut k = Keys::new(rate);
+                k.set_phases(|| rng.unit());
+                k
+            },
+            expr: [Smooth::new(0.0); expr::N],
+            expr_drift: [0.0; NUM_OSC],
         }
     }
 
@@ -275,6 +294,7 @@ impl Engine {
         for v in self.voices.iter_mut() {
             v.osc.phase = 0.0;
         }
+        self.keys.set_phases(|| 0.0);
     }
 
     pub fn running(&self) -> bool {
@@ -350,6 +370,46 @@ impl Engine {
         self.delay_send.set(p.delay_mix, 0.05, r);
         self.rev_send.set(p.reverb_mix, 0.05, r);
         self.master.set(p.volume, 0.03, r);
+        self.keys.set_params(&p.keys, self.now);
+    }
+
+    /// The plates' offsets.
+    pub fn set_expr(&mut self, e: &ExprVals) {
+        for k in 0..expr::N {
+            if k < expr::F_CUT && k % 6 == expr::DRIFT {
+                self.expr_drift[k / 6] = e.v[k] as f64;
+            } else {
+                self.expr[k].set(e.v[k] as f64, e.tc[k].max(0.001) as f64, self.rate);
+            }
+        }
+    }
+
+    /// Start (or re-press) a Keys note.
+    pub fn key_on(&mut self, id: u32, hz: f64, p: f64) {
+        self.keys.on(id, hz, p, self.now);
+    }
+
+    /// Slide a held Keys note (`hz`: a new pitch, if it moved).
+    pub fn key_move(&mut self, id: u32, hz: Option<f64>, p: f64) {
+        self.keys.moved(id, hz, p);
+    }
+
+    pub fn key_off(&mut self, id: u32) {
+        self.keys.off(id, self.now);
+    }
+
+    pub fn keys_all_off(&mut self) {
+        self.keys.all_off(self.now);
+    }
+
+    /// The ids of the Keys notes that have a voice.
+    pub fn key_voices(&self) -> [Option<u32>; MAX_VOICES] {
+        self.keys.voice_ids()
+    }
+
+    /// True while the drone or the Keys are sounding (or fading).
+    pub fn busy(&self) -> bool {
+        self.sounding() || self.keys.busy(self.now)
     }
 
     /// Oscillator solos, one bit each (0: none).
@@ -389,7 +449,7 @@ impl Engine {
     fn drift_tick(&mut self) {
         for i in 0..NUM_OSC {
             let o = self.p.oscs[i];
-            let amt = o.drift;
+            let amt = o.drift + self.expr_drift[i];
             let v = &mut self.voices[i];
             v.drift += (self.rng.unit() - 0.5) * amt * 0.15;
             v.drift *= 0.985;
@@ -406,7 +466,7 @@ impl Engine {
             _ => Kind::Lowpass, // the ladder's biquad twin stays a low-pass
         };
         let hz = self.bq_freq.v * cents(filter_cents);
-        self.bq_coefs = Coefs::new(kind, hz, self.bq_q.v, self.rate);
+        self.bq_coefs = Coefs::new(kind, hz, self.bq_q.v + self.expr[expr::F_RES].v, self.rate);
         self.ld_g = ladder::coef(hz, self.rate);
         self.tone_coefs = Coefs::new(Kind::Lowpass, self.tone_freq.v, 1.0, self.rate);
     }
@@ -420,6 +480,12 @@ impl Engine {
             if self.sounding() {
                 self.drift_tick();
             }
+        }
+
+        // The plates' offsets glide on every sample, as the browser's ConstantSource nodes do.
+        let mut e = [0.0f64; expr::N];
+        for (o, s) in e.iter_mut().zip(self.expr.iter_mut()) {
+            *o = s.step();
         }
 
         // LFOs
@@ -449,13 +515,15 @@ impl Engine {
                 };
                 let wave = self.p.oscs[i].wave as usize;
                 let v = &mut self.voices[i];
-                let hz = v.freq.0.step() * cents(v.det.0.step() + p_cents);
-                let fm = v.fm.0.step();
-                let fold = v.fold.0.step();
+                let eo = |f: usize| e[expr::osc(i, f)];
+                let hz = v.freq.0.step() * cents(v.det.0.step() + p_cents + eo(expr::DET));
+                // Web Audio clamps a parameter to its range after adding its inputs.
+                let fm = (v.fm.0.step() + eo(expr::FM)).clamp(0.0, 8.0);
+                let fold = (v.fold.0.step() + eo(expr::FOLD)).clamp(0.0, 1.0);
                 let x = v.osc.tick(tables, wave, hz, fm, fm_in, fold, self.inv_rate);
                 v.raw = x;
-                let g = v.lvl.0.step();
-                let pn = v.pan.0.step() + if i % 2 == 1 { -pan } else { pan }; // odd and even move opposite ways
+                let g = v.lvl.0.step() + eo(expr::LEVEL);
+                let pn = v.pan.0.step() + eo(expr::PAN) + if i % 2 == 1 { -pan } else { pan }; // odd and even move opposite ways
                 if g != 0.0 {
                     let (gl, gr) = pan_gains(pn);
                     bl += x * g * gl;
@@ -479,12 +547,12 @@ impl Engine {
         self.bq_q.step();
         self.tone_freq.step();
         if self.coef_count == 0 {
-            self.update_coefs(f_cents);
+            self.update_coefs(f_cents + e[expr::F_CUT]);
         }
         self.coef_count = (self.coef_count + 1) % COEF_EVERY;
         let bo = self.bq_out.step();
         let lo = self.ld_out.step();
-        let res = self.ld_res.step();
+        let res = (self.ld_res.step() + e[expr::F_LRES]).clamp(0.0, 1.1);
         let drive = self.ld_drive.step();
         let mut y = [0.0f64; 2];
         for (c, x) in [bl, br].into_iter().enumerate() {
@@ -502,12 +570,15 @@ impl Engine {
         let g = (self.amp.step() + vol) * self.env.step();
         let (el, er) = (y[0] * g, y[1] * g);
 
-        // Delay with a darkening feedback loop
+        // The Keys
+        let (kl, kr) = self.keys.tick(&self.tables, self.now);
+
+        // Delay with a darkening feedback loop: the drone and the Keys feed it
         let d_samples = self.delay_time.step() * self.rate;
-        let fb = self.fb.step();
-        let send = self.delay_send.step();
+        let fb = self.fb.step() + e[expr::SP_FB];
+        let send = self.delay_send.step() + e[expr::SP_DLY];
         let mut dl = [0.0f64; 2];
-        for (c, x) in [el, er].into_iter().enumerate() {
+        for (c, x) in [el + kl, er + kr].into_iter().enumerate() {
             let d = self.delay[c].read(d_samples);
             let t = self.tone[c].tick(&self.tone_coefs, d);
             let looped = std::mem::replace(&mut self.fb_ring[c][self.fb_pos], t as f32) as f64;
@@ -516,16 +587,17 @@ impl Engine {
         }
         self.fb_pos = (self.fb_pos + 1) % LOOP_QUANTUM;
 
-        // Reverb: the dry signal and the delay's echoes both feed it
-        let rs = self.rev_send.step();
+        // Reverb: the drone, the Keys and the delay's echoes all feed it
+        let rs = self.rev_send.step() + e[expr::SP_REV];
         let (rl, rr) = match self.conv.as_mut() {
-            Some(c) => c.tick((el + dl[0]) * rs, (er + dl[1]) * rs),
+            Some(c) => c.tick((el + kl + dl[0]) * rs, (er + kr + dl[1]) * rs),
             None => (0.0, 0.0),
         };
 
+        let dry = 1.0 + e[expr::SP_DRY];
         let m = self.master.step();
-        let mut l = (el + dl[0] + rl) * m;
-        let mut r = (er + dl[1] + rr) * m;
+        let mut l = (el * dry + kl + dl[0] + rl) * m;
+        let mut r = (er * dry + kr + dl[1] + rr) * m;
         self.comp.tick(&mut l, &mut r);
         let pk = l.abs().max(r.abs()) as f32;
         if pk > self.peak {
@@ -652,5 +724,63 @@ mod tests {
             let pk = peak(&mut e, 1.5);
             assert!(pk < 4.0, "patch {k}: peak {pk}");
         }
+    }
+
+    #[test]
+    fn keys_voices_steal_and_release() {
+        let mut p = factory().pop().unwrap();
+        p.keys["voices"] = serde_json::json!(2);
+        p.keys["release"] = serde_json::json!(0.1);
+        p.delay.mix = 0.0;
+        p.reverb.mix = 0.0;
+        let mut e = engine(&p);
+        assert!(!e.busy());
+        e.key_on(1, 220.0, 0.8);
+        e.key_on(2, 330.0, 0.8);
+        assert!(peak(&mut e, 0.3) > 0.02, "the Keys sound without the drone");
+        e.key_on(3, 440.0, 0.8); // only two voices: the oldest (1) is stolen
+        let v = e.key_voices();
+        assert!(
+            v.contains(&Some(2)) && v.contains(&Some(3)) && !v.contains(&Some(1)),
+            "{v:?}"
+        );
+        e.key_off(2);
+        e.key_off(3);
+        assert!(e.busy());
+        peak(&mut e, 0.5);
+        assert!(!e.busy());
+        assert!(peak(&mut e, 0.2) < 1e-4);
+    }
+
+    #[test]
+    fn mono_glides_from_the_last_note() {
+        let mut p = factory().pop().unwrap();
+        p.keys["voices"] = serde_json::json!(1);
+        let mut e = engine(&p);
+        e.key_on(1, 220.0, 0.8);
+        peak(&mut e, 0.1);
+        e.key_on(2, 330.0, 0.8);
+        assert_eq!(e.key_voices()[0], Some(2));
+        assert_eq!(e.key_voices()[1], None);
+    }
+
+    #[test]
+    fn a_swell_plate_brings_a_muted_oscillator_in() {
+        let mut p = factory().pop().unwrap(); // Init: OSC 1 on, the rest muted
+        p.oscs[0].on = false;
+        p.delay.mix = 0.0;
+        p.reverb.mix = 0.0;
+        p.env.attack = 0.05;
+        let mut e = engine(&p);
+        e.play();
+        assert!(peak(&mut e, 0.5) < 1e-3);
+        let mut x = ExprVals::default();
+        x.v[expr::osc(2, expr::LEVEL)] = 0.8;
+        x.tc[expr::osc(2, expr::LEVEL)] = 0.05;
+        e.set_expr(&x);
+        assert!(peak(&mut e, 0.5) > 0.05);
+        e.set_expr(&ExprVals::default()); // let go: back to the panel's settings
+        peak(&mut e, 2.0);
+        assert!(peak(&mut e, 0.3) < 1e-3);
     }
 }

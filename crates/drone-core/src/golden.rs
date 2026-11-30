@@ -3,13 +3,33 @@
 
 use crate::dsp::convolver::{impulse_seeded, Convolver};
 use crate::engine::{Engine, Params};
+use crate::expr::ExprVals;
 use crate::patch::Patch;
 
 pub const BANDS: usize = 27; // 40 Hz .. 16 kHz in thirds of an octave
 
+/// A Keys note in a scenario: its frequency, pressure and start time in seconds.
+pub struct Note {
+    pub hz: f64,
+    pub p: f64,
+    pub at: f64,
+}
+
 /// Render `seconds` of a patch from a standing start, the drone started at time 0, with drift off,
 /// oscillators at phase 0 and the reverb impulse from mulberry32 seed 1 (as the browser script does).
 pub fn render(patch: &Patch, rate: f64, seconds: f64) -> [Vec<f32>; 2] {
+    render_scenario(patch, true, &[], &ExprVals::default(), rate, seconds)
+}
+
+/// The same with Keys notes (held to the end), plate offsets, and the drone playing or not.
+pub fn render_scenario(
+    patch: &Patch,
+    play: bool,
+    notes: &[Note],
+    expr: &ExprVals,
+    rate: f64,
+    seconds: f64,
+) -> [Vec<f32>; 2] {
     let mut p = patch.clone();
     for o in p.oscs.iter_mut() {
         o.drift = 0.0;
@@ -18,11 +38,29 @@ pub fn render(patch: &Patch, rate: f64, seconds: f64) -> [Vec<f32>; 2] {
     e.zero_phases();
     e.set_reverb(Box::new(Convolver::new(&impulse_seeded(p.reverb.decay, rate, 1), rate)));
     e.set_params(&Params::from_patch(&p), true);
-    e.play();
+    e.set_expr(expr);
+    if play {
+        e.play();
+    }
     let n = (rate * seconds) as usize;
     let mut l = vec![0.0f32; n];
     let mut r = vec![0.0f32; n];
-    e.process(&mut l, &mut r);
+    // Start each note on its sample.
+    let mut starts: Vec<(usize, usize)> = notes
+        .iter()
+        .enumerate()
+        .map(|(i, nt)| ((nt.at * rate).round() as usize, i))
+        .collect();
+    starts.sort();
+    let mut pos = 0;
+    for (at, i) in starts.into_iter().chain(std::iter::once((n, usize::MAX))) {
+        let at = at.min(n);
+        e.process(&mut l[pos..at], &mut r[pos..at]);
+        pos = at;
+        if let Some(nt) = notes.get(i) {
+            e.key_on(i as u32, nt.hz, nt.p);
+        }
+    }
     [l, r]
 }
 

@@ -29,6 +29,8 @@ rtrb = "0.4"
 realfft = "3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# The Box looks: the panel's knobs, keys, faders, displays and themes. Pinned to a commit (0.6.1).
+taw-panel = { git = "https://github.com/TimsterAudio/TAW-Panel", rev = "0b866bdeed2037431e6bad4c8e45eae7d60438d7" }
 
 [profile.release]
 opt-level = 3

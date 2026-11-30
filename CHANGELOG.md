@@ -6,18 +6,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-11-30
+
+The first native Drone Box: a Rust app for Windows and Linux, at the end of "Going native" step 2 (released early, for testing; the sequencer comes with step 3). One folder, no install, no browser. The browser version stays at v0.5.0.
+
 ### Added
-- **The native Drone Box, step 1** (Rust, for Windows and Linux; not released yet: CI builds a package on every push). One folder, no install, no browser.
+- **The native Drone Box, step 1** (Rust, for Windows and Linux). One folder, no install, no browser.
   - The whole panel, control for control as in the browser version, at the same 1920 × 900 design size, scaling to fit the window: six oscillators, Root, Noise, two LFOs, Filter, Swell, Delay, Reverb, Volume, Monitor (scope, spectrum, meters), Black and Silver panels, Colour and Pointer knobs.
   - A native engine that sounds like the browser version: an automatic test renders every factory patch in both and compares loudness and spectrum (today within 0.4 dB and 1.8 dB per third of an octave).
   - Patches: the factory patches, Random, Save and Delete, Export and Import, and dropping a patch file on the window. Patch files are the same as the browser version's, both ways, including the Keys, plates and sequences the native app doesn't play yet.
   - **Audio › Setup:** audio system (WASAPI on Windows, ALSA on Linux), output device, sample rate and buffer size.
   - The panel, settings and patch are remembered between runs.
-  - **Panel themes:** thirteen looks, from the red **Panel** menu in the top strip, each with its own displays and LEDs: Black and Silver (red LEDs, as before), **Walnut** (black between wooden cheeks, metal-skirted knobs), **Midnight** (blue-black, a blue-green fluorescent display), **Ember** (charcoal and orange), **Ivory** (white with black and orange), **Bronze** (brushed bronze, amber lamps), **Maple** (cream in a teak cabinet, amber), **Prism** (colour-coded, blue LEDs), **Slate** (grey with red and blue), **Gold** (black and gold), **Cobalt** (blue, a backlit LCD) and **Mint** (dark brown with mint and burgundy keys, a grey-green LCD). The display, readouts, menus, Monitor, output meter and key LEDs all follow the theme.
+  - **The Keys** (step 2): thirteen touch strips playing a 1–4 voice synth over the drone, with its wave, octave, scale, glide, envelope, level and pan; its filter (LPF, BPF, HPF, Ladder) with cutoff, resonance and drive; its LFO to pitch, filter and level; Latch, Tune mode (drag a strip to retune it, double-click to reset), Voices (Mono to 4) and Pressure (Level, Tone or Both). Height is pressure; drag sideways to glide, Shift + drag to slide freely. The computer keys **A S D F G H J K L ; ' \** play up the scale, and **Z** / **X** change the octave.
+  - **The expression plates** (step 2): nine plates that shape the drone (OSC 1–6, Filter, Space and Bloom), each with a height and a sideways control picked from the chips at its foot; Swell, Clear, Spring or Hold, Attack and Return.
+  - **The Play view:** **View › Play** adds the Performance block under the panel, with **Controls**, **Expression** and **Keys** tabs; Controls hides the LFO-to-Reverb row for room.
+  - **Their own windows:** the **Window** tab on Expression or Keys opens it in a window of its own, which scales to whatever size you make it and stays on top of other windows (**Pin** turns that off). **Dock**, or closing the window, brings it back. The windows stay open in either view, and the computer keys play the Keys from the Keys window too. Several fingers play at once on a touch screen, and a pen's pressure is used.
+  - The Keys and the plates sound like the browser version's: the comparison test now covers four Keys and two plate scenarios as well.
+  - **Looks:** nine, from the **Look** menu in the top strip, each changing the hardware as well as the colours: **Panel** (the original: knurled knobs with coloured caps, LED keys, outlined sections, the four-colour stripe), **Blue Line** (silver-skirted knobs, square keys, silver faders, sections marked by blue rules), **Walnut** (aluminium-topped knobs between wooden cheeks, a hairline for the stripe), **Rocker** (knobs with printed 0–10 scales, rocker switches, section names centred between lines, a metal strip, a lower-case logo), **Patchbay** (white-skirted knobs, printed boxes with reversed titles, a little patch bay), **Mocha** (flat rotaries, membrane keys, coloured block headings, a grey-green LCD, a model-number logo), **Prism** (colour-coded modules, capped knobs, lit round buttons, blue LEDs), and **TAW Linen** and **TAW Graphite**, the TAW hi-fi look of the family's hi-fi apps (arc knobs, soft faders, segmented controls, a Play switch, raised cards, a paper display). A look comes in its own colours; the **colours** menu under it puts any colour theme on it. The looks are TAW-Panel's (0.6), so the other Box instruments can have them too.
+  - **Panel themes**, now **colour themes**: fifteen, each with its own displays and LEDs, for any look: Black and Silver (red LEDs, as before), **Walnut** (black between wooden cheeks, metal-skirted knobs), **Midnight** (blue-black, a blue-green fluorescent display), **Ember** (charcoal and orange), **Ivory** (white with black and orange), **Bronze** (brushed bronze, amber lamps), **Maple** (cream in a teak cabinet, amber), **Prism** (colour-coded, blue LEDs), **Slate** (grey with red and blue), **Gold** (black and gold), **Cobalt** (blue, a backlit LCD), **Mint** (dark brown with mint and burgundy keys, a grey-green LCD), and **Linen** and **Graphite** (the hi-fi palettes, with a paper display). The display, readouts, menus, Monitor, output meter and key LEDs all follow the colours.
 
 ### Changed
 - The browser version moved into `browser/`, with its own README and conventions. It keeps working, and gets fixes only.
 - GitHub releases are published by a workflow when a new version reaches `main` (no hand-made tags). Releases for v0.3.0, v0.3.1, v0.4.1 and v0.4.2 were added with their zips.
+- Native releases come from their own workflow: a new version in `Cargo.toml` on `main` publishes `vX.Y.Z` with a Windows zip and a Linux tarball. The browser version's workflow is now "Release (browser)".
 
 ## [0.5.0] — 2026-11-28
 

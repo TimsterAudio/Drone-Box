@@ -1,6 +1,6 @@
 # Drone Box
 
-Timster's Audio Works · native **v0.6.0 in progress** · browser **v0.5.0**
+Timster's Audio Works · native **v0.6.0** · browser **v0.5.0**
 
 A six-oscillator drone synthesizer: just-intonation intervals, slow drift and beating, a ladder filter, swells, long delays and huge reverbs, for drones that breathe for as long as you let them.
 
@@ -8,14 +8,16 @@ Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a
 
 | | Where | Status |
 |---|---|---|
-| **Native app** | the repository root | In progress: the engine and the full panel work ("Going native" step 1). Keys, plates and the sequencer come next. First release: 0.6.0. |
+| **Native app** | the repository root | **v0.6.0**, the first native release: the engine, the full panel, the Keys and the expression plates ("Going native" steps 1 and 2). The sequencer comes next. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest). |
 | **Browser version** | [`browser/`](browser/) | Finished at v0.5.0: everything, including Keys, expression plates and the sequencer. Fixes only. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/tag/v0.5.0). |
 
 ## The native app
 
 ### Trying it
 
-There's no release yet. Every push builds a Linux and a Windows package: open the repository's **Actions** tab, pick the latest **CI** run, and download **drone-box-windows-x86_64** or **drone-box-linux-x86_64** from its Artifacts. Unzip it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux).
+Download the latest release from [Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest): `drone-box-…-windows-x86_64.zip` or `drone-box-…-linux-x86_64.tar.gz`. Unpack it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux). Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
+
+Between releases, every push builds the same packages: open the repository's **Actions** tab, pick the latest **CI** run, and download them from its Artifacts.
 
 Or build it yourself with [Rust](https://rustup.rs):
 
@@ -25,20 +27,27 @@ cargo run --release
 
 On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-config` on Ubuntu or Debian). Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems all work through their ALSA support.
 
-### What it does (step 1)
+### What it does (steps 1 and 2)
 
 - **The whole panel**, control for control as in the browser version: six oscillators (wave, interval, octave, detune, pan, drift, fold, FM, level, mute, solo), Root, Noise, two LFOs, Filter (LPF, BPF, HPF, Notch, Ladder), Swell, Delay, Reverb and Volume. The panel is drawn at 1920 × 900 and scales to fit the window.
 - **Sounds like the browser version.** The engine reproduces the browser's Web Audio graph; an automatic test renders every factory patch in both and compares them.
+- **The Keys:** thirteen touch strips playing a 1–4 voice synth over the drone (with its own filter and LFO), plus Latch, Tune mode and scales. They play from the computer keyboard too.
+- **Expression plates:** nine plates that bend, fold, sweep, throw and bloom the drone while you hold them.
+- **The Play view** (View › Play): the plates and the Keys under the panel, with tabs to show or hide them and the LFO-to-Reverb row. Mouse, pen and multi-touch.
+- **Their own windows:** the Window tab puts the plates or the Keys in a window of their own, as big as you like, on top of other windows if you want.
 - **Monitor:** scope, spectrum and output meters.
-- **Patches:** the factory patches, Random, Save and Delete your own, and Export / Import as `.dronebox.json`. These are the same files as the browser version's, so your exported patches move across (sequences, plates and Keys settings included, even though the native app doesn't play those yet). Drop a patch file on the window to load it.
+- **Patches:** the factory patches, Random, Save and Delete your own, and Export / Import as `.dronebox.json`. These are the same files as the browser version's, so your exported patches move across, sequences included (the native app doesn't play sequences yet). Drop a patch file on the window to load it.
 - **Audio setup** (top strip, Audio › Setup): audio system (WASAPI on Windows; ALSA on Linux), output device, sample rate and buffer size.
-- **Thirteen panel themes**, each with its own displays and LEDs (red LED, amber, fluorescent, blue LED or LCD): Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt and Mint. They and the **Colour or Pointer** knobs are remembered between runs, along with the patch on the panel.
+- **Nine looks** that change the hardware, not just the colours: knobs, keys or switches, faders, how sections are framed, the logo and the displays. Panel (the original), Blue Line, Walnut, Rocker, Patchbay, Mocha, Prism, and the TAW hi-fi look as TAW Linen and TAW Graphite.
+- **Fifteen colour themes**, each with its own displays and LEDs (red LED, amber, fluorescent, blue LED, LCD or paper), to put on any look, or keep the look's own colours: Black, Silver, Walnut, Midnight, Ember, Ivory, Bronze, Maple, Prism, Slate, Gold, Cobalt, Mint, Linen and Graphite. The look, the colours and the **Colour or Pointer** knobs are remembered between runs, along with the patch on the panel.
 
 ### Playing it
 
 - **Space** or **Play / Stop** starts and stops the drone. It swells in and out over the Swell times.
 - **Knobs and faders:** drag up or down (Shift for fine), use the mouse wheel, or click and use the arrow keys. Double-click resets a control to its value when the patch loaded. Clicking a fader's track jumps there.
 - **Mute / Solo:** any solo wins, even over mute. Solo isn't saved, and clears when a patch loads.
+- **Keys:** press a strip to play it, higher up for louder and brighter. Drag sideways to glide; hold **Shift** to slide freely. **Latch** holds notes until you press them again; **Tune** lets you drag a strip up or down to retune it (double-click resets it). On the computer keyboard, **A S D F G H J K L ; ' \** play up the scale, and **Z** / **X** change the octave.
+- **Expression plates:** press a plate and move up for more; slide sideways for its second control. Let go and it springs back (or choose **Hold**, then tap to let go). The chips at the foot of each plate pick what it plays.
 - The red display shows the patch, Play / Stop, and the last control you touched.
 
 ## Project docs

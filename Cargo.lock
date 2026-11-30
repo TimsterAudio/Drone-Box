@@ -580,6 +580,7 @@ dependencies = [
  "rtrb",
  "serde",
  "serde_json",
+ "taw-panel",
 ]
 
 [[package]]
@@ -2529,6 +2530,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "taw-panel"
+version = "0.6.1"
+source = "git+https://github.com/TimsterAudio/TAW-Panel?rev=0b866bdeed2037431e6bad4c8e45eae7d60438d7#0b866bdeed2037431e6bad4c8e45eae7d60438d7"
+dependencies = [
+ "egui",
+ "serde",
 ]
 
 [[package]]

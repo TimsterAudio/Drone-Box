@@ -1,0 +1,85 @@
+# Publishes a GitHub release of the browser version (in browser/, fixes only) when a new version of it
+# reaches main. The native app has its own workflow, release.yml.
+#
+# On a push to main: reads VERSION from browser/drone-box.html. If there's no tag vX.Y.Z yet, it builds the
+# release zip (as TESTING.md describes), tags the commit and creates the release, with the notes taken
+# from that version's section in CHANGELOG.md.
+#
+# Run by hand (Actions > Release > Run workflow) with a commit to release an older version.
+name: Release (browser)
+
+on:
+  push:
+    branches: [main]
+    paths: [browser/drone-box.html]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit to release (defaults to the head of main)
+        required: false
+      latest:
+        description: Mark it as the latest release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+
+      - name: Read the version
+        id: v
+        run: |
+          f=drone-box.html; [ -f browser/drone-box.html ] && f=browser/drone-box.html   # browser/ since 0.6
+          v=$(grep -oP "const VERSION = '\K[0-9]+\.[0-9]+\.[0-9]+" "$f")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$v" >/dev/null; then
+            echo "v$v is already released"; echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the release zip
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          d="Drone-Box-v${{ steps.v.outputs.version }}"
+          mkdir -p "dist/$d"
+          src=.; [ -d browser ] && src=browser
+          cp CHANGELOG.md "dist/$d/"
+          cd "$src"
+          for f in drone-box.html "Drone Box User Guide.html" "Launch on Mac.command" "Launch on Windows.bat" \
+                   "Launch on Linux.sh" README.md TESTING.md testing; do
+            [ -e "$f" ] && cp -r "$f" "$GITHUB_WORKSPACE/dist/$d/"
+          done
+          cd "$GITHUB_WORKSPACE"
+          chmod +x "dist/$d/Launch on Mac.command" "dist/$d/Launch on Linux.sh" 2>/dev/null || true
+          (cd dist && zip -qr "$d.zip" "$d")
+          ls -l dist
+
+      - name: Release notes from the changelog
+        if: steps.v.outputs.skip != 'true'
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          awk -v v="$v" '
+            /^## \[/ { if (on) exit; if (index($0, "## [" v "]") == 1) { on = 1; next } }
+            on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          cat notes.md
+
+      - name: Create the release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          gh release create "v$v" "dist/Drone-Box-v$v.zip" \
+            --target "${{ steps.v.outputs.sha }}" \
+            --title "Drone Box v$v" \
+            --notes-file notes.md \
+            --latest=${{ github.event_name == 'push' || inputs.latest }}

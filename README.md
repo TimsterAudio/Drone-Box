@@ -1,6 +1,6 @@
 # Drone Box
 
-Timster's Audio Works · native **v0.6.0 in progress** · browser **v0.5.0**
+Timster's Audio Works · native **v0.6.0** · browser **v0.5.0**
 
 A six-oscillator drone synthesizer: just-intonation intervals, slow drift and beating, a ladder filter, swells, long delays and huge reverbs, for drones that breathe for as long as you let them.
 
@@ -8,14 +8,16 @@ Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a
 
 | | Where | Status |
 |---|---|---|
-| **Native app** | the repository root | In progress: the engine, the full panel, the Keys and the expression plates work ("Going native" steps 1 and 2). The sequencer comes next. First release: 0.6.0. |
+| **Native app** | the repository root | **v0.6.0**, the first native release: the engine, the full panel, the Keys and the expression plates ("Going native" steps 1 and 2). The sequencer comes next. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest). |
 | **Browser version** | [`browser/`](browser/) | Finished at v0.5.0: everything, including Keys, expression plates and the sequencer. Fixes only. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/tag/v0.5.0). |
 
 ## The native app
 
 ### Trying it
 
-There's no release yet. Every push builds a Linux and a Windows package: open the repository's **Actions** tab, pick the latest **CI** run, and download **drone-box-windows-x86_64** or **drone-box-linux-x86_64** from its Artifacts. Unzip it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux).
+Download the latest release from [Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest): `drone-box-…-windows-x86_64.zip` or `drone-box-…-linux-x86_64.tar.gz`. Unpack it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux). Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
+
+Between releases, every push builds the same packages: open the repository's **Actions** tab, pick the latest **CI** run, and download them from its Artifacts.
 
 Or build it yourself with [Rust](https://rustup.rs):
 

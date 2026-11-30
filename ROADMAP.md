@@ -4,7 +4,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - When something ships, tick it here and record it in [CHANGELOG.md](CHANGELOG.md).
 - New ideas go in the right section, or in **Ideas parking lot** if they don't fit yet.
 
-**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with nine looks and fifteen colour themes, the Keys and the expression plates, all checked against the browser's sound), on the way to the first native release, 0.6.0.
+**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with nine looks and fifteen colour themes, the Keys and the expression plates, all checked against the browser's sound), released as the first native version, **v0.6.0** (2026-11-30), for testing before step 3.
 
 **Up next, in order:**
 1. **Going native, step 3: sequencer, Monitor window and pop-out windows, the Play and Perform views; then the native v0.6.0 replaces the browser version
@@ -59,12 +59,16 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] Mouse, pen and multi-touch playing; the computer keyboard plays the Keys
 - [x] Golden renders for the Keys and the plates (four Keys and two plate scenarios), and each case rendered three times in the browser, so the test allows for the browser's own run-to-run variation (an FM feedback ring, in Metallic FM)
 
-### Step 3: Sequencer, Monitor and windows (then the native v0.6.0)
+### Released: v0.6.0, the first native Drone Box (2026-11-30)
+- [x] A release workflow for the native app (Linux and Windows packages, as EQ Box's): a new version in `Cargo.toml` on `main` publishes it
+- [x] Release v0.6.0: steps 1 and 2, released early at the user's request so the native app can be tested before step 3
+
+### Step 3: Sequencer, Monitor and windows (then v0.7.0)
 - [ ] The sequencer, with sample-accurate timing
 - [x] Monitor (scope, spectrum, meters), in the panel (step 1)
 - [ ] The Perform view and pop-out windows, including an always-on-top Performance window and Monitor (the Play view came with step 2)
-- [ ] A release workflow for the native app (Linux and Windows packages, as EQ Box's), and a native user guide and tester checklist
-- [ ] Release v0.6.0: the first native Drone Box
+- [ ] A native user guide and tester checklist
+- [ ] Release v0.7.0
 
 ### Step 4: The looper
 - [ ] Stage 6 (below), with audio input and latency compensation

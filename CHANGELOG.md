@@ -6,8 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-11-30
+
+The first native Drone Box: a Rust app for Windows and Linux, at the end of "Going native" step 2 (released early, for testing; the sequencer comes with step 3). One folder, no install, no browser. The browser version stays at v0.5.0.
+
 ### Added
-- **The native Drone Box, step 1** (Rust, for Windows and Linux; not released yet: CI builds a package on every push). One folder, no install, no browser.
+- **The native Drone Box, step 1** (Rust, for Windows and Linux). One folder, no install, no browser.
   - The whole panel, control for control as in the browser version, at the same 1920 × 900 design size, scaling to fit the window: six oscillators, Root, Noise, two LFOs, Filter, Swell, Delay, Reverb, Volume, Monitor (scope, spectrum, meters), Black and Silver panels, Colour and Pointer knobs.
   - A native engine that sounds like the browser version: an automatic test renders every factory patch in both and compares loudness and spectrum (today within 0.4 dB and 1.8 dB per third of an octave).
   - Patches: the factory patches, Random, Save and Delete, Export and Import, and dropping a patch file on the window. Patch files are the same as the browser version's, both ways, including the Keys, plates and sequences the native app doesn't play yet.
@@ -24,6 +28,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Changed
 - The browser version moved into `browser/`, with its own README and conventions. It keeps working, and gets fixes only.
 - GitHub releases are published by a workflow when a new version reaches `main` (no hand-made tags). Releases for v0.3.0, v0.3.1, v0.4.1 and v0.4.2 were added with their zips.
+- Native releases come from their own workflow: a new version in `Cargo.toml` on `main` publishes `vX.Y.Z` with a Windows zip and a Linux tarball. The browser version's workflow is now "Release (browser)".
 
 ## [0.5.0] — 2026-11-28
 

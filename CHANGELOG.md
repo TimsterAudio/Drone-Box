@@ -6,8 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-01
+
+From testing v0.6.0: an effects bank, more ways to play the Keys, and windows that remember where they were.
+
 ### Added
 - **Effects:** an **FX** key in the top strip opens the Effects window, a bank of six slots saved with the patch. Each slot holds a Chorus, Flanger, Phaser, Tape Delay (wow and flutter, darkening repeats), Drive or Tremolo (with a Stereo auto-pan), switches on and off without clicks, moves earlier or later, and takes its input from the **Drone**, the **Keys**, **Both** (each through its own copy of the effect, so they stay apart) or the whole **Mix** after the Delay and Reverb. A flowchart across the top of the window draws the signal path as it stands: the drone and Keys lines through their slots, joining for the Delay, the dry sound and the Reverb, then the Mix slots and the output. A patch with no effects sounds exactly as before (and as the browser version); the browser version ignores a patch's effects.
+- **The user guide** for the native app, *Drone Box for Dummies* (`Drone Box User Guide.html`, in every download): getting started, the looks, the Audio and Effects windows, the Keys' new layouts, windows, recipes with effects, and troubleshooting for Windows and Linux.
 - **Keys:** **2 octaves** (25 positions; the second octave uses the same tuning) and a **Piano** layout (white and black keys: 1/1 is C, 16/15 C♯, and so on), from tabs on the Keys section's top edge. Both are remembered between runs, not saved in patches.
 
 ### Changed

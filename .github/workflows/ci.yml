@@ -30,7 +30,7 @@ jobs:
       - name: Package
         run: |
           mkdir -p drone-box
-          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md drone-box/
+          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md "Drone Box User Guide.html" drone-box/
       - uses: actions/upload-artifact@v4
         with:
           name: drone-box-linux-x86_64
@@ -52,7 +52,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory drone-box | Out-Null
-          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md drone-box
+          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md, "Drone Box User Guide.html" drone-box
       - uses: actions/upload-artifact@v4
         with:
           name: drone-box-windows-x86_64

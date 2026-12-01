@@ -4,11 +4,11 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - When something ships, tick it here and record it in [CHANGELOG.md](CHANGELOG.md).
 - New ideas go in the right section, or in **Ideas parking lot** if they don't fit yet.
 
-**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with nine looks and fifteen colour themes, the Keys and the expression plates, all checked against the browser's sound), released as the first native version, **v0.6.0** (2026-11-30), for testing before step 3.
+**Where we are:** v0.5.0 is the last browser version (in `browser/`, fixes only). The native app is under way: **steps 1 and 2 are done** (the engine, the full panel with nine looks and fifteen colour themes, the Keys and the expression plates, all checked against the browser's sound), released as the first native version, **v0.6.0** (2026-11-30), for testing before step 3. **v0.7.0** (2026-12-01) adds what testing asked for: an effects bank, two-octave and piano Keys, and windows that remember their place.
 
 **Up next, in order:**
-1. **Going native, step 3: sequencer, Monitor window and pop-out windows, the Play and Perform views; then the native v0.6.0 replaces the browser version
-3. Step 4: the looper (Stage 6), the reason for going native
+1. **Going native, step 3:** sequencer, Monitor window, the Perform view; then the native v0.8.0
+2. Step 4: the looper (Stage 6), the reason for going native
 3. Then the rest of Stage 3 (Setup window, Swarm, XY pad), Stage 4 (modulation) and Stage 5 onward, all in Rust
 
 ---
@@ -63,17 +63,19 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] A release workflow for the native app (Linux and Windows packages, as EQ Box's): a new version in `Cargo.toml` on `main` publishes it
 - [x] Release v0.6.0: steps 1 and 2, released early at the user's request so the native app can be tested before step 3
 
-### After v0.6.0: from testing (2026-12-01)
+### Released: v0.7.0, from testing v0.6.0 (2026-12-01)
 - [x] The Expression and Keys windows (and the Effects window) remember their size and place
 - [x] Keys: two octaves, and a piano keyboard layout, both optional
+- [x] The native user guide, *Drone Box for Dummies* for v0.7.0
 - [x] An effects bank: six slots (chorus, flanger, phaser, tape delay, drive, tremolo), each on the drone, the Keys, both or the whole mix, in its own window with a flowchart of the signal path
 
-### Step 3: Sequencer, Monitor and windows (then v0.7.0)
+### Step 3: Sequencer, Monitor and windows (then v0.8.0)
 - [ ] The sequencer, with sample-accurate timing
 - [x] Monitor (scope, spectrum, meters), in the panel (step 1)
 - [ ] The Perform view and pop-out windows, including an always-on-top Performance window and Monitor (the Play view came with step 2)
-- [ ] A native user guide and tester checklist
-- [ ] Release v0.7.0
+- [x] A native user guide (v0.7.0)
+- [ ] A native tester checklist
+- [ ] Release v0.8.0
 
 ### Step 4: The looper
 - [ ] Stage 6 (below), with audio input and latency compensation

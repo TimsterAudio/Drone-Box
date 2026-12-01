@@ -75,7 +75,7 @@ jobs:
         run: |
           name="drone-box-${{ needs.version.outputs.version }}-linux-x86_64"
           mkdir "$name"
-          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md "$name/"
+          cp target/release/drone-box packaging/linux/drone-box.desktop README.md CHANGELOG.md "Drone Box User Guide.html" "$name/"
           tar czf "$name.tar.gz" "$name"
       - uses: actions/upload-artifact@v4
         with:
@@ -97,7 +97,7 @@ jobs:
         run: |
           $name = "drone-box-${{ needs.version.outputs.version }}-windows-x86_64"
           New-Item -ItemType Directory $name | Out-Null
-          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md $name
+          Copy-Item target/release/drone-box.exe, README.md, CHANGELOG.md, "Drone Box User Guide.html" $name
           Compress-Archive -Path $name -DestinationPath "$name.zip"
       - uses: actions/upload-artifact@v4
         with:
@@ -125,6 +125,8 @@ jobs:
           cat >> notes.md <<'NOTES'
 
           ## Downloads
+
+          Each download has the user guide, `Drone Box User Guide.html`, next to the program.
 
           - **Windows** (`…-windows-x86_64.zip`): unzip it anywhere and run `drone-box.exe`. Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
           - **Linux** (`…-linux-x86_64.tar.gz`): extract it and run `./drone-box`. Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems work through their ALSA support.

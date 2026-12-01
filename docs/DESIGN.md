@@ -150,6 +150,8 @@ The Keys and the plates follow the browser's design below, at the same positions
 - Controls, left to right: Latch and Tune (single LED buttons), Voices and Pressure (LED rows), then three groups divided by a thin rule, each with a small title: **Voice** (two rows of four knobs), **Filter** (type buttons over Cutoff, Reso, Drive) and **LFO** (wave buttons over Rate, Pitch, Filter, Level).
 - **Playing:** press to play; the height in the strip is pressure (top is full), or a pen's real pressure. Drag sideways to glide between strips in the scale; Shift + drag slides freely. Computer keys A S D F G H J K L ; ' \ walk up the scale, Z and X change octave.
 
+- **2 octaves** and **Piano** are tabs on the section's top edge, next to the title (app settings, remembered between runs). Two octaves give 25 positions, the second octave reusing each interval's tuning; the strips narrow and drop their names and frequencies. The piano layout draws ivory white keys and shorter black ones, with the ratios on them: 1/1 is C, 16/15 C♯, 9/8 D, and so on up to 2/1, the C above. Pressure and gliding work as on the strips; a black key wins over the white keys under it.
+
 ### Expression plates
 
 - **Nine plates:** OSC 1–6, a thin divider, then Filter, Space and Bloom. They're **brushed metal** with an **amber** glow, so they never look like the black note Keys with their red glow.
@@ -172,6 +174,12 @@ The Keys and the plates follow the browser's design below, at the same positions
   - One lane per recorded control, named on the left with a × to delete it. Lanes are drawn red, plates amber (their glow colour); the selected lane is tinted orange.
   - The playhead is white, or red while recording.
 
+### Effects window
+
+- Opened by **FX** in the top strip's Audio · FX group, in either view. Its design size is 1324 × 640, scaled to the window like the pop-outs, and it opens where it was last.
+- **The flowchart** across the top is the signal path as it stands: Drone (tone green) and Keys (pitch blue) lines from the left through their slots, a Both slot as one tall box across the two lines, cubic curves joining them and splitting three ways (Delay, Dry, Reverb), the Mix slots, then Out. Boxes are rounded, outlined in their line's colour, dimmed when switched off. In the hi-fi looks, where every family shares the accent, the Keys line is grey.
+- **Six slots**, each a section titled FX 1–6: the effect menu (a display menu), the Input row (Drone, Keys, Both, Mix: orange keys, or a segmented control in the hi-fi looks), On (yellow, with its LED), Earlier and Later (cream), then the settings, three knobs a row, with the families' colours: rate in modulation red, time in pitch blue, the rest in tone green. A slot that's off keeps its settings, dimmed.
+
 ### Pop-out windows
 
 - A section that can float has a small **Window** tab on its top frame edge, at the right (opposite the title). In its window, the tab reads **Dock**.
@@ -180,4 +188,5 @@ The Keys and the plates follow the browser's design below, at the same positions
 - The Performance window holds the expression plates above the Keys (or either alone).
 - A narrow Keys window keeps the strips playable: the LFO group hides below 1500 px, Voice below 1250 px, Filter below 1000 px, and the side buttons below 640 px (the same controls are on the panel).
 - A tab that glows orange was in its own window last time; one click reopens it.
+- Every window opens at the size and place it had last (saved with the app's settings; the place only where the system reports it).
 

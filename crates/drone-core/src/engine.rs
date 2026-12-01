@@ -30,6 +30,7 @@ use crate::dsp::smooth::Smooth;
 use crate::dsp::wavetable::Wavetables;
 use crate::dsp::{cents, pan_gains};
 use crate::expr::{self, ExprVals};
+use crate::fx::{FxBank, FxParams};
 use crate::keys::{Keys, KeysParams, MAX_VOICES};
 use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, WAVES};
 
@@ -93,6 +94,8 @@ pub struct Params {
     pub reverb_mix: f64,
     pub volume: f64,
     pub keys: KeysParams,
+    /// The effects bank.
+    pub fx: FxParams,
 }
 
 impl Params {
@@ -139,6 +142,7 @@ impl Params {
             reverb_mix: p.reverb.mix,
             volume: p.master.volume,
             keys: KeysParams::from_value(&p.keys),
+            fx: FxParams::from_value(&p.fx),
         }
     }
 }
@@ -215,6 +219,7 @@ pub struct Engine {
     /// The plates' offsets (drift ones aren't glided: drift is a random walk).
     expr: [Smooth; expr::N],
     expr_drift: [f64; NUM_OSC],
+    fx: FxBank,
 }
 
 impl Engine {
@@ -282,6 +287,7 @@ impl Engine {
             },
             expr: [Smooth::new(0.0); expr::N],
             expr_drift: [0.0; NUM_OSC],
+            fx: FxBank::new(rate),
         }
     }
 
@@ -371,6 +377,7 @@ impl Engine {
         self.rev_send.set(p.reverb_mix, 0.05, r);
         self.master.set(p.volume, 0.03, r);
         self.keys.set_params(&p.keys, self.now);
+        self.fx.set(&p.fx);
     }
 
     /// The plates' offsets.
@@ -573,6 +580,15 @@ impl Engine {
         // The Keys
         let (kl, kr) = self.keys.tick(&self.tables, self.now);
 
+        // The effects on the drone and the Keys, before the Delay and Reverb. An empty bank isn't in the
+        // path, so nothing changes.
+        let (el, er, kl, kr) = if self.fx.active_lanes() {
+            let ([a, b], [c, d]) = self.fx.tick_lanes([el, er], [kl, kr]);
+            (a, b, c, d)
+        } else {
+            (el, er, kl, kr)
+        };
+
         // Delay with a darkening feedback loop: the drone and the Keys feed it
         let d_samples = self.delay_time.step() * self.rate;
         let fb = self.fb.step() + e[expr::SP_FB];
@@ -596,8 +612,13 @@ impl Engine {
 
         let dry = 1.0 + e[expr::SP_DRY];
         let m = self.master.step();
-        let mut l = (el * dry + kl + dl[0] + rl) * m;
-        let mut r = (er * dry + kr + dl[1] + rr) * m;
+        let (mut l, mut r) = (el * dry + kl + dl[0] + rl, er * dry + kr + dl[1] + rr);
+        // The effects on the whole mix, after them.
+        if self.fx.active_mix() {
+            (l, r) = self.fx.tick_mix(l, r);
+        }
+        l *= m;
+        r *= m;
         self.comp.tick(&mut l, &mut r);
         let pk = l.abs().max(r.abs()) as f32;
         if pk > self.peak {
@@ -723,6 +744,36 @@ mod tests {
             e.play();
             let pk = peak(&mut e, 1.5);
             assert!(pk < 4.0, "patch {k}: peak {pk}");
+        }
+    }
+
+    #[test]
+    fn a_full_effects_bank_before_or_after_stays_bounded() {
+        for place in ["pre", "post"] {
+            let mut p = factory().remove(0);
+            p.env.attack = 0.05;
+            let slots: Vec<_> = ["chorus", "flanger", "phaser", "tape", "drive", "tremolo"]
+                .iter()
+                .map(|t| {
+                    let mut s = crate::fx::default_slot(crate::fx::kind_index(t).unwrap());
+                    s["mix"] = serde_json::json!(1.0);
+                    s["feedback"] = serde_json::json!(0.95);
+                    s
+                })
+                .collect();
+            let input = if place == "pre" { "both" } else { "mix" };
+            let slots: Vec<_> = slots
+                .into_iter()
+                .map(|mut s| {
+                    s["in"] = serde_json::json!(input);
+                    s
+                })
+                .collect();
+            p.fx = crate::fx::normalize(&serde_json::json!({"slots": slots}));
+            let mut e = engine(&p);
+            e.play();
+            let pk = peak(&mut e, 2.0);
+            assert!(pk > 0.05 && pk < 4.0, "{place}: peak {pk}");
         }
     }
 

@@ -77,6 +77,27 @@ pub fn key_hz(p: &Patch, idx: usize, extra_oct: f64) -> f64 {
         * 2f64.powf(tune / 1200.0)
 }
 
+/// The Keys positions: one octave is the 12 intervals plus the octave above (13); two octaves add the
+/// 12 above that (25). A position is a degree (0–12, as `key_ratio`) and an octave above the Keys octave.
+pub fn deg_oct(pos: usize) -> (usize, f64) {
+    if pos <= 12 {
+        (pos, 0.0)
+    } else {
+        (pos - 12, 1.0)
+    }
+}
+
+/// A position's pitch (its degree's tuning applies in both octaves).
+pub fn pos_hz(p: &Patch, pos: usize) -> f64 {
+    let (deg, oct) = deg_oct(pos);
+    key_hz(p, deg, oct)
+}
+
+/// The degrees that are black keys in the piano layout (1/1 is C, 16/15 C♯, …, 2/1 the C above).
+fn is_black(deg: usize) -> bool {
+    matches!(deg % 12, 1 | 3 | 6 | 8 | 10)
+}
+
 // ---------------------------------------------------------------- contacts: the mouse and touches
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -230,9 +251,13 @@ pub struct KeysUi {
     /// Computer key → note.
     kb_held: HashMap<usize, Note>,
     pub tuning: bool,
+    /// Two octaves of positions rather than one, and drawn as a piano keyboard rather than strips
+    /// (the app's settings, kept here for drawing and playing).
+    pub two: bool,
+    pub piano: bool,
     next_id: u32,
-    /// The strips' positions, for gestures: (left, right) in design x.
-    strip_x: [(f32, f32); NUM_KEYS],
+    /// Each position's key or strip, in design coordinates, for gestures; and which are black keys.
+    keys_at: Vec<(Rect, bool)>,
     bed: Rect,
 }
 
@@ -244,8 +269,10 @@ impl Default for KeysUi {
             latched: HashMap::new(),
             kb_held: HashMap::new(),
             tuning: false,
+            two: false,
+            piano: false,
             next_id: 0,
-            strip_x: [(0.0, 0.0); NUM_KEYS],
+            keys_at: Vec::new(),
             bed: Rect::NOTHING,
         }
     }
@@ -292,7 +319,16 @@ impl KeysUi {
             hz: st.hz,
             p: st.p,
         });
-        out.show(format!("Keys {}", key_ratio(st.idx).0), fmt_hz(st.hz));
+        out.show(format!("Keys {}", key_ratio(deg_oct(st.idx).0).0), fmt_hz(st.hz));
+    }
+
+    /// How many positions there are: 13, or 25 with two octaves.
+    pub fn count(&self) -> usize {
+        if self.two {
+            25
+        } else {
+            NUM_KEYS
+        }
     }
 
     fn note_move(&mut self, st: &Note, out: &mut Sink) {
@@ -342,13 +378,28 @@ impl KeysUi {
         self.latched.retain(|_, id| active.contains_key(id));
     }
 
-    fn strip_at(&self, x: f32) -> usize {
-        (0..NUM_KEYS)
+    /// The position under `at`: a black key over the white ones, else the nearest key or strip.
+    fn strip_at(&self, at: Pos2) -> usize {
+        if let Some(i) = self.keys_at.iter().position(|(r, black)| *black && r.contains(at)) {
+            return i;
+        }
+        if let Some(i) = self
+            .keys_at
+            .iter()
+            .position(|(r, black)| !*black && at.x >= r.left() && at.x < r.right())
+        {
+            return i;
+        }
+        (0..self.keys_at.len())
             .min_by(|&a, &b| {
-                let c = |i: usize| ((self.strip_x[i].0 + self.strip_x[i].1) / 2.0 - x).abs();
+                let c = |i: usize| (self.keys_at[i].0.center().x - at.x).abs();
                 c(a).total_cmp(&c(b))
             })
             .unwrap_or(0)
+    }
+
+    fn in_scale(p: &Patch, pos: usize) -> bool {
+        scale_degrees(p).contains(&deg_oct(pos).0)
     }
 
     fn pressure_at(&self, c: &Contact) -> f64 {
@@ -360,15 +411,19 @@ impl KeysUi {
 
     /// A continuous pitch between strip centres (Shift + drag).
     fn free_hz(&self, p: &Patch, x: f32) -> f64 {
-        let c: Vec<f32> = self.strip_x.iter().map(|(l, r)| (l + r) / 2.0).collect();
-        let hz: Vec<f64> = (0..NUM_KEYS).map(|i| key_hz(p, i, 0.0)).collect();
+        let c: Vec<f32> = self.keys_at.iter().map(|(r, _)| r.center().x).collect();
+        let n = c.len();
+        if n == 0 {
+            return pos_hz(p, 0);
+        }
+        let hz: Vec<f64> = (0..n).map(|i| pos_hz(p, i)).collect();
         if x <= c[0] {
             return hz[0];
         }
-        if x >= c[NUM_KEYS - 1] {
-            return hz[NUM_KEYS - 1];
+        if x >= c[n - 1] {
+            return hz[n - 1];
         }
-        let i = (0..NUM_KEYS - 1).find(|&k| x >= c[k] && x < c[k + 1]).unwrap_or(0);
+        let i = (0..n - 1).find(|&k| x >= c[k] && x < c[k + 1]).unwrap_or(0);
         let t = ((x - c[i]) / (c[i + 1] - c[i])) as f64;
         hz[i] * (hz[i + 1] / hz[i]).powf(t)
     }
@@ -381,14 +436,17 @@ impl KeysUi {
                 if !self.bed.contains(c.pos) {
                     return false;
                 }
-                let idx = self.strip_at(c.pos.x);
+                let idx = self.strip_at(c.pos);
                 if self.tuning {
-                    let tune = p.keys["tune"].get(idx).and_then(Value::as_f64).unwrap_or(0.0);
+                    let tune = p.keys["tune"]
+                        .get(deg_oct(idx).0)
+                        .and_then(Value::as_f64)
+                        .unwrap_or(0.0);
                     let st = Note {
                         id: self.new_id(),
                         idx,
                         p: 0.7,
-                        hz: key_hz(p, idx, 0.0),
+                        hz: pos_hz(p, idx),
                         tune: Some((c.pos.y, tune)),
                         k: 0,
                         released: false,
@@ -397,7 +455,7 @@ impl KeysUi {
                     self.held.insert(c.id, st);
                     return true;
                 }
-                if !scale_degrees(p).contains(&idx) && !c.shift {
+                if !Self::in_scale(p, idx) && !c.shift {
                     return true;
                 }
                 let key = format!("s{idx}");
@@ -412,7 +470,7 @@ impl KeysUi {
                     id: self.new_id(),
                     idx,
                     p: 0.0,
-                    hz: key_hz(p, idx, 0.0),
+                    hz: pos_hz(p, idx),
                     tune: None,
                     k: 0,
                     released: false,
@@ -435,26 +493,27 @@ impl KeysUi {
                     let rate = if c.shift { 0.05 } else { 0.25 };
                     let cents = ((c0 + (y0 - c.pos.y) as f64 * rate) / step).round() * step;
                     let cents = (cents.clamp(-50.0, 50.0) * 10.0).round() / 10.0;
-                    if let Some(t) = p.keys["tune"].get_mut(st.idx) {
+                    let deg = deg_oct(st.idx).0;
+                    if let Some(t) = p.keys["tune"].get_mut(deg) {
                         *t = json!(cents);
                     }
-                    st.hz = key_hz(p, st.idx, 0.0);
+                    st.hz = pos_hz(p, st.idx);
                     out.cmds.push(Cmd::KeyMove {
                         id: st.id,
                         hz: Some(st.hz),
                         p: st.p,
                     });
-                    out.show(format!("Keys tune {}", key_ratio(st.idx).0), fmt_cents(cents));
+                    out.show(format!("Keys tune {}", key_ratio(deg).0), fmt_cents(cents));
                 } else {
                     if c.shift {
                         st.hz = self.free_hz(p, c.pos.x);
-                        st.idx = self.strip_at(c.pos.x);
+                        st.idx = self.strip_at(c.pos);
                     } else {
-                        let i = self.strip_at(c.pos.x);
-                        if i != st.idx && scale_degrees(p).contains(&i) {
+                        let i = self.strip_at(c.pos);
+                        if i != st.idx && Self::in_scale(p, i) {
                             st.idx = i;
-                            st.hz = key_hz(p, i, 0.0);
-                            out.show(format!("Keys {}", key_ratio(i).0), fmt_hz(st.hz));
+                            st.hz = pos_hz(p, i);
+                            out.show(format!("Keys {}", key_ratio(deg_oct(i).0).0), fmt_hz(st.hz));
                         }
                     }
                     st.p = self.pressure_at(c);
@@ -535,7 +594,8 @@ impl KeysUi {
                 let oct = (k / walk.len()) as f64;
                 let st = Note {
                     id: self.new_id(),
-                    idx,
+                    // As a position, so its key lights (when it's on the keyboard).
+                    idx: idx + 12 * oct as usize,
                     p: 0.75,
                     hz: key_hz(p, idx, oct),
                     tune: None,
@@ -1616,78 +1676,157 @@ impl Perf {
             &fmt_pct,
         );
 
-        // The strips
+        // One or two octaves, strips or a piano keyboard: tabs on the section's top edge.
+        if tab(cx, 1158.0, y, "2 octaves", self.keys.two, "keys-two") {
+            self.keys.two = !self.keys.two;
+            cx.touch_lcd("Keys range", if self.keys.two { "2 octaves" } else { "1 octave" });
+        }
+        if tab(cx, 1246.0, y, "Piano", self.keys.piano, "keys-piano") {
+            self.keys.piano = !self.keys.piano;
+            cx.touch_lcd("Keys layout", if self.keys.piano { "Piano" } else { "Strips" });
+        }
+
+        // The strips or keys
         self.keys.tidy(out);
         let bed = Rect::from_min_size(Pos2::new(1039.0, y + 21.0), Vec2::new(816.0, 236.0));
         self.keys.bed = bed;
+        let n = self.keys.count();
         let deg = scale_degrees(p);
         let walk = &deg[..deg.len() - 1];
-        let mut letter: [Option<&str>; NUM_KEYS] = [None; NUM_KEYS];
-        for (n, &idx) in walk.iter().enumerate() {
-            letter[idx] = KEY_LABELS.get(n).copied();
+        // The computer keys' letters, by position.
+        let mut letter: Vec<Option<&str>> = vec![None; n];
+        for (k, l) in KEY_LABELS.iter().enumerate() {
+            let pos = walk[k % walk.len()] + 12 * (k / walk.len());
+            if pos < n {
+                letter[pos] = Some(l);
+            }
         }
         if let Some(l) = KEY_LABELS.get(walk.len()) {
-            letter[NUM_KEYS - 1] = Some(l); // the key that reaches the octave
+            if letter[12].is_none() {
+                letter[12] = Some(l); // the key that reaches the octave
+            }
         }
-        let mut level = [None::<f64>; NUM_KEYS];
+        let mut level = vec![None::<f64>; n];
         for (id, a) in &self.keys.active {
-            if out.sounding(*id, a) {
+            if a.idx < n && out.sounding(*id, a) {
                 level[a.idx] = Some(level[a.idx].unwrap_or(0.0).max(a.p));
             }
         }
-        for i in 0..NUM_KEYS {
-            let x = 1039.0 + i as f32 * 63.17;
-            self.keys.strip_x[i] = (x, x + 57.0);
-            let r = Rect::from_min_size(Pos2::new(x, bed.top()), Vec2::new(57.0, bed.height())).translate(cx.o);
-            let off = !deg.contains(&i) && !self.keys.tuning;
-            strip(&painter, r, &th);
+        // Where each position goes.
+        let mut at: Vec<(Rect, bool)> = Vec::with_capacity(n);
+        if self.keys.piano {
+            let whites = (0..n).filter(|&i| !is_black(deg_oct(i).0)).count();
+            let ww = bed.width() / whites as f32;
+            let mut w = 0;
+            for i in 0..n {
+                if is_black(deg_oct(i).0) {
+                    let x = bed.left() + w as f32 * ww;
+                    let r = Rect::from_min_size(
+                        Pos2::new(x - ww * 0.31, bed.top()),
+                        Vec2::new(ww * 0.62, bed.height() * 0.6),
+                    );
+                    at.push((r, true));
+                } else {
+                    let r = Rect::from_min_size(
+                        Pos2::new(bed.left() + w as f32 * ww + 1.5, bed.top()),
+                        Vec2::new(ww - 3.0, bed.height()),
+                    );
+                    at.push((r, false));
+                    w += 1;
+                }
+            }
+        } else {
+            let step = bed.width() / n as f32;
+            for i in 0..n {
+                let r = Rect::from_min_size(
+                    Pos2::new(bed.left() + i as f32 * step, bed.top()),
+                    Vec2::new(step * 0.9, bed.height()),
+                );
+                at.push((r, false));
+            }
+        }
+        self.keys.keys_at = at.clone();
+        let ink = Color32::from_rgb(0xec, 0xe8, 0xdd);
+        let narrow = n > NUM_KEYS;
+        // Whites (and strips) first, then the black keys over them.
+        let order: Vec<usize> = (0..n)
+            .filter(|&i| !at[i].1)
+            .chain((0..n).filter(|&i| at[i].1))
+            .collect();
+        for i in order {
+            let (r, black) = at[i];
+            let r = r.translate(cx.o);
+            let (d, _) = deg_oct(i);
+            let off = !deg.contains(&d) && !self.keys.tuning;
+            let (ratio, name) = key_ratio(d);
+            let tune = p.keys["tune"].get(d).and_then(Value::as_f64).unwrap_or(0.0);
+            let hz = if self.keys.tuning {
+                fmt_cents(tune)
+            } else {
+                fmt_hz(pos_hz(p, i)).replace(" Hz", "")
+            };
+            let (label_ink, top_y) = if self.keys.piano && !black {
+                (Color32::from_rgb(0x22, 0x21, 0x1f), r.bottom() - 70.0)
+            } else {
+                (ink, r.top() + 16.0)
+            };
+            if self.keys.piano {
+                piano_key(&painter, r, black);
+            } else {
+                strip(&painter, r, &th);
+            }
             if let Some(pv) = level[i] {
                 let h = (0.08 + pv * 0.88) as f32;
                 glow(&painter, r, h, th.led);
                 dot(&painter, Pos2::new(r.center().x, r.bottom() - r.height() * h));
             }
-            let (ratio, name) = key_ratio(i);
-            let ink = Color32::from_rgb(0xec, 0xe8, 0xdd);
+            let small = narrow || (self.keys.piano && black);
             text(
                 &painter,
-                Pos2::new(r.center().x, r.top() + 16.0),
+                Pos2::new(r.center().x, top_y),
                 Align2::CENTER_CENTER,
                 ratio,
-                font(F_LEGEND_BOLD, 13.0),
-                ink,
-                0.6,
+                font(F_LEGEND_BOLD, if small { 10.5 } else { 13.0 }),
+                label_ink,
+                if small { 0.0 } else { 0.6 },
             );
-            let nm = name.split(" · ").nth(1).unwrap_or("").to_uppercase();
-            text(
-                &painter,
-                Pos2::new(r.center().x, r.top() + 31.0),
-                Align2::CENTER_CENTER,
-                &nm,
-                font(F_LEGEND, 8.5),
-                ink.gamma_multiply(0.55),
-                0.8,
-            );
-            let tune = p.keys["tune"].get(i).and_then(Value::as_f64).unwrap_or(0.0);
-            let hz = if self.keys.tuning {
-                fmt_cents(tune)
-            } else {
-                fmt_hz(key_hz(p, i, 0.0)).replace(" Hz", "")
-            };
-            text(
-                &painter,
-                Pos2::new(r.center().x, r.bottom() - 36.0),
-                Align2::CENTER_CENTER,
-                &hz.to_uppercase(),
-                font(F_MONO, 10.5),
-                th.display.ink,
-                0.2,
-            );
+            if !small {
+                let nm = name.split(" · ").nth(1).unwrap_or("").to_uppercase();
+                text(
+                    &painter,
+                    Pos2::new(r.center().x, top_y + 15.0),
+                    Align2::CENTER_CENTER,
+                    &nm,
+                    font(F_LEGEND, 8.5),
+                    label_ink.gamma_multiply(0.6),
+                    0.8,
+                );
+            }
+            if !narrow || self.keys.tuning {
+                let hz_ink = if self.keys.piano && !black {
+                    label_ink
+                } else if th.display.paper {
+                    // A paper display's ink is dark: on the dark strips use the accent.
+                    th.accent
+                } else {
+                    th.display.ink
+                };
+                text(
+                    &painter,
+                    Pos2::new(r.center().x, r.bottom() - 36.0),
+                    Align2::CENTER_CENTER,
+                    &hz.to_uppercase(),
+                    font(F_MONO, if small { 9.0 } else { 10.5 }),
+                    hz_ink,
+                    0.0,
+                );
+            }
             if let Some(l) = letter[i] {
                 let kr = Rect::from_center_size(Pos2::new(r.center().x, r.bottom() - 16.0), Vec2::new(16.0, 14.0));
                 painter.rect_stroke(
                     kr,
                     CornerRadius::same(2),
-                    Stroke::new(1.0, ink.gamma_multiply(0.5)),
+                    Stroke::new(1.0, label_ink.gamma_multiply(0.5)),
                     StrokeKind::Inside,
                 );
                 text(
@@ -1696,7 +1835,7 @@ impl Perf {
                     Align2::CENTER_CENTER,
                     l,
                     font(F_LEGEND_BOLD, 9.5),
-                    ink,
+                    label_ink,
                     0.0,
                 );
             }
@@ -1704,7 +1843,12 @@ impl Perf {
                 painter.rect_stroke(r, CornerRadius::same(5), Stroke::new(1.5, FOCUS), StrokeKind::Inside);
             }
             if off {
-                painter.rect_filled(r.expand(1.0), CornerRadius::same(5), th.panel.gamma_multiply(0.7));
+                let veil = if self.keys.piano && !black {
+                    Color32::from_black_alpha(110)
+                } else {
+                    th.panel.gamma_multiply(0.7)
+                };
+                painter.rect_filled(r.expand(1.0), CornerRadius::same(5), veil);
             }
         }
         // Double-click a strip in Tune mode to reset its tuning.
@@ -1722,7 +1866,7 @@ impl Perf {
                     .unwrap_or_default();
                 let pos = to_global.inverse() * pos - cx.o;
                 if bed.contains(pos) {
-                    let i = self.keys.strip_at(pos.x);
+                    let i = deg_oct(self.keys.strip_at(pos)).0;
                     if let Some(t) = p.keys["tune"].get_mut(i) {
                         *t = json!(0);
                     }
@@ -1764,6 +1908,39 @@ impl Perf {
 }
 
 /// A Keys strip: a dark, rounded touch plate with a centre hairline.
+/// A piano key: ivory, or black and shorter, lit from the top.
+fn piano_key(p: &egui::Painter, r: Rect, black: bool) {
+    let radius = CornerRadius {
+        nw: 0,
+        ne: 0,
+        sw: 4,
+        se: 4,
+    };
+    p.rect_filled(r.translate(Vec2::new(0.0, 3.0)), radius, Color32::from_black_alpha(140));
+    p.rect_filled(r.expand(1.0), radius, Color32::BLACK);
+    let (top, bot) = if black {
+        (Color32::from_rgb(0x2a, 0x29, 0x27), Color32::from_rgb(0x0c, 0x0c, 0x0c))
+    } else {
+        (Color32::from_rgb(0xf4, 0xf1, 0xe8), Color32::from_rgb(0xdc, 0xd7, 0xc9))
+    };
+    let mut mesh = egui::epaint::Mesh::default();
+    mesh.colored_vertex(r.left_top(), top);
+    mesh.colored_vertex(r.right_top(), top);
+    mesh.colored_vertex(r.right_bottom(), bot);
+    mesh.colored_vertex(r.left_bottom(), bot);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    p.add(Shape::mesh(mesh));
+    if black {
+        // The lit front edge of a black key.
+        let lip = Rect::from_min_max(
+            Pos2::new(r.left() + 2.0, r.bottom() - 7.0),
+            Pos2::new(r.right() - 2.0, r.bottom() - 2.0),
+        );
+        p.rect_filled(lip, CornerRadius::same(2), Color32::from_white_alpha(22));
+    }
+}
+
 fn strip(p: &egui::Painter, r: Rect, th: &Theme) {
     p.rect_filled(
         r.translate(Vec2::new(0.0, 3.0)),

@@ -5,6 +5,8 @@
 //! field at a time and only where the type matches, so partial, older or damaged patches never break the
 //! app. The Keys, expression plates and sequencer (`keys`, `expr`, `seq`) aren't played by the native
 //! engine yet, but they are checked the same way and kept, so nothing is lost on a round trip.
+//!
+//! `fx` (the effects bank) is native only: the browser version ignores it. See `crate::fx`.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -155,6 +157,8 @@ pub struct Patch {
     pub expr: Value,
     /// Sequencer (added in 0.5). Not played natively yet; kept as loaded.
     pub seq: Value,
+    /// The effects bank (native 0.7; the browser version doesn't have it). See `fx`.
+    pub fx: Value,
 }
 
 impl Default for Patch {
@@ -212,7 +216,8 @@ pub fn default_value() -> Value {
                  "tune": vec![0; NUM_KEYS]},
         "expr": {"release": "spring", "attack": 0.3, "ret": 1.5, "swell": true, "plates": plates},
         "seq": {"mode": "tempo", "bpm": 80, "chain": false, "quant": "16", "pat": 0,
-                "patterns": (0..4).map(|_| json!({"len": 16, "notes": [], "lanes": {}})).collect::<Vec<_>>()}
+                "patterns": (0..4).map(|_| json!({"len": 16, "notes": [], "lanes": {}})).collect::<Vec<_>>()},
+        "fx": crate::fx::default_value()
     })
 }
 
@@ -368,6 +373,7 @@ pub fn normalize_value(p: &Value) -> Value {
             }
         }
     }
+    d["fx"] = crate::fx::normalize(&p["fx"]);
     if let Some(tune) = p["keys"]["tune"].as_array() {
         d["keys"]["tune"] = (0..NUM_KEYS)
             .map(|i| {

@@ -61,6 +61,68 @@ pub struct Saved {
     pub pop_keys: bool,
     pub pin_expr: bool,
     pub pin_keys: bool,
+    /// Where the plates' and the Keys' own windows were last, and their size (in points).
+    pub win_expr: Option<WinRect>,
+    pub win_keys: Option<WinRect>,
+    /// The Keys: two octaves rather than one, and a piano keyboard rather than strips.
+    pub keys_two: bool,
+    pub keys_piano: bool,
+    /// The Effects window: open, and where it was last.
+    pub show_fx: bool,
+    pub win_fx: Option<WinRect>,
+}
+
+/// A window's place and size, remembered between runs. `x` and `y` are missing where the system
+/// doesn't tell windows where they are (Wayland).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct WinRect {
+    pub x: Option<f32>,
+    pub y: Option<f32>,
+    pub w: f32,
+    pub h: f32,
+}
+
+impl WinRect {
+    /// A new window's builder, at the remembered place and size (or `size` for the first time).
+    pub fn apply(r: Option<WinRect>, b: egui::ViewportBuilder, size: Vec2) -> egui::ViewportBuilder {
+        match r {
+            Some(r) => {
+                let b = b.with_inner_size(Vec2::new(r.w, r.h));
+                match (r.x, r.y) {
+                    (Some(x), Some(y)) => b.with_position(Pos2::new(x, y)),
+                    _ => b,
+                }
+            }
+            None => b.with_inner_size(size),
+        }
+    }
+
+    /// The window this viewport is in now, if it's showing normally (not minimized or full screen). In
+    /// the window system's units, as a builder takes them: egui's points here include the panel's zoom.
+    pub fn current(ctx: &egui::Context) -> Option<WinRect> {
+        let z = ctx.zoom_factor();
+        ctx.input(|i| {
+            let v = i.viewport();
+            if v.minimized == Some(true) || v.fullscreen == Some(true) {
+                return None;
+            }
+            let inner = v.inner_rect?;
+            let outer = v.outer_rect;
+            // Whole units, so tiny rounding differences don't count as a move.
+            Some(WinRect {
+                x: outer.map(|o| (o.min.x * z).round()),
+                y: outer.map(|o| (o.min.y * z).round()),
+                w: (inner.width() * z).round(),
+                h: (inner.height() * z).round(),
+            })
+        })
+    }
+
+    /// The place a window opens at: the remembered one, taken once when it opens (a builder that
+    /// changed every frame would keep moving the window).
+    pub fn opening(snap: &mut Option<Option<WinRect>>, saved: Option<WinRect>) -> Option<WinRect> {
+        *snap.get_or_insert(saved)
+    }
 }
 
 impl Default for Saved {
@@ -82,6 +144,12 @@ impl Default for Saved {
             pop_keys: false,
             pin_expr: true,
             pin_keys: true,
+            win_expr: None,
+            win_keys: None,
+            keys_two: false,
+            keys_piano: false,
+            show_fx: false,
+            win_fx: None,
         }
     }
 }
@@ -167,6 +235,8 @@ pub struct DroneApp {
     devices: Vec<audio::DeviceInfo>,
     rng: Rng,
     perf: Perf,
+    /// Where each window opened this time (see `WinRect::opening`); None while it's closed.
+    open_at: [Option<Option<WinRect>>; 3],
     design: Vec2,
 }
 
@@ -214,6 +284,7 @@ impl DroneApp {
             devices: Vec::new(),
             rng: Rng::new(now().to_bits()),
             perf: Perf::default(),
+            open_at: [None; 3],
             design: DESIGN,
             s,
         };
@@ -416,6 +487,8 @@ impl DroneApp {
 impl eframe::App for DroneApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.fit_to_window(ui);
+        self.perf.keys.two = self.s.keys_two;
+        self.perf.keys.piano = self.s.keys_piano;
         let th = self.s.theme();
         set_visuals(ui.ctx(), &th);
         let dt = ui.input(|i| i.stable_dt).min(0.1);
@@ -501,6 +574,21 @@ impl eframe::App for DroneApp {
             // No window has the keyboard: let go of held computer keys.
             self.with_sink(|perf, patch, sink| perf.keys.release_keyboard(patch, sink));
         }
+        if self.s.show_fx {
+            self.fx_window(ui.ctx(), &th);
+        }
+        // A closed window opens at its remembered place next time.
+        let open = [
+            self.s.show_expr && self.s.pop_expr,
+            self.s.show_keys && self.s.pop_keys,
+            self.s.show_fx,
+        ];
+        for (at, open) in self.open_at.iter_mut().zip(open) {
+            if !open {
+                *at = None;
+            }
+        }
+        (self.s.keys_two, self.s.keys_piano) = (self.perf.keys.two, self.perf.keys.piano);
         self.windows(ui.ctx());
         self.sync_engine();
     }
@@ -795,11 +883,23 @@ impl DroneApp {
                 self.touch("View", label);
             }
         }
-        cx.group_label(1748.0, 47.0, "Audio");
+        cx.group_label(1752.0, 47.0, "Audio · FX");
         if cx.key(
-            1748.0,
+            1774.0,
             88.0,
-            44.0,
+            28.0,
+            cx.th.keys.grey,
+            Some(self.s.show_fx),
+            "FX",
+            "fx-window",
+        ) {
+            self.s.show_fx = !self.s.show_fx;
+            self.touch("Effects", if self.s.show_fx { "Window open" } else { "Window closed" });
+        }
+        if cx.key(
+            1736.0,
+            88.0,
+            36.0,
             cx.th.keys.grey,
             Some(self.show_audio),
             "Setup",
@@ -1541,6 +1641,54 @@ impl DroneApp {
     /// The plates or the Keys in their own window. It scales its section to fit, can stay on top of
     /// other windows (Pin), and docks back into the Play view with Dock or by closing it. Returns whether
     /// it has the keyboard.
+    /// The Effects window: the patch's effects bank, scaled to whatever size the window is.
+    fn fx_window(&mut self, ctx: &egui::Context, th: &Theme) {
+        let design = super::fxwin::DESIGN;
+        let id = egui::ViewportId::from_hash_of("fx-window");
+        let builder = egui::ViewportBuilder::default()
+            .with_title("Effects · Drone Box")
+            .with_app_id("drone-box");
+        let at = WinRect::opening(&mut self.open_at[2], self.s.win_fx);
+        let builder = WinRect::apply(at, builder, design * 0.8)
+            .with_min_inner_size(design * 0.4)
+            .with_icon(crate::icon::icon());
+        ctx.show_viewport_immediate(id, builder, |ui, _class| {
+            let ctx = ui.ctx().clone();
+            set_visuals(&ctx, th);
+            if let Some(now) = WinRect::current(&ctx) {
+                if self.s.win_fx != Some(now) {
+                    self.s.win_fx = Some(now);
+                }
+            }
+            let screen = ui.max_rect();
+            ui.painter().rect_filled(screen, 0, th.page);
+            let s = (screen.width() / design.x).min(screen.height() / design.y);
+            let shift = screen.center() - design * s / 2.0;
+            let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
+            let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("fx-layer"));
+            ctx.set_transform_layer(layer, t);
+            let area = Rect::from_min_size(Pos2::ZERO, design);
+            let mut touch = None;
+            ui.scope_builder(egui::UiBuilder::new().layer_id(layer).max_rect(area), |ui| {
+                ui.set_clip_rect(area);
+                draw_panel_bg(ui.painter(), area, th);
+                let mut cx = Cx {
+                    ui,
+                    th: *th,
+                    o: Vec2::ZERO,
+                    touch: &mut touch,
+                };
+                super::fxwin::draw(&mut cx, &mut self.patch.fx);
+            });
+            if let Some(t) = touch {
+                self.touch(&t.name, &t.value);
+            }
+            if ctx.input(|i| i.viewport().close_requested()) {
+                self.s.show_fx = false;
+            }
+        });
+    }
+
     fn popout(&mut self, ctx: &egui::Context, which: Pop, th: &Theme) -> bool {
         let design = which.design();
         let pin = match which {
@@ -1548,10 +1696,15 @@ impl DroneApp {
             Pop::Keys => self.s.pin_keys,
         };
         let id = egui::ViewportId::from_hash_of(("pop", which.title()));
+        let (slot, saved) = match which {
+            Pop::Expr => (0, self.s.win_expr),
+            Pop::Keys => (1, self.s.win_keys),
+        };
+        let remembered = WinRect::opening(&mut self.open_at[slot], saved);
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} · Drone Box", which.title()))
-            .with_app_id("drone-box")
-            .with_inner_size(design * 0.75)
+            .with_app_id("drone-box");
+        let builder = WinRect::apply(remembered, builder, design * 0.75)
             .with_min_inner_size(design * 0.3)
             .with_icon(crate::icon::icon())
             .with_window_level(if pin {
@@ -1563,6 +1716,16 @@ impl DroneApp {
         ctx.show_viewport_immediate(id, builder, |ui, _class| {
             let ctx = ui.ctx().clone();
             set_visuals(&ctx, th);
+            // Remember where the window is and how big, for next time.
+            if let Some(now) = WinRect::current(&ctx) {
+                let slot = match which {
+                    Pop::Expr => &mut self.s.win_expr,
+                    Pop::Keys => &mut self.s.win_keys,
+                };
+                if *slot != Some(now) {
+                    *slot = Some(now);
+                }
+            }
             {
                 let screen = ui.max_rect();
                 ui.painter().rect_filled(screen, 0, th.page);

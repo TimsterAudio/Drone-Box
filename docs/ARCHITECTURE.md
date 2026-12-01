@@ -10,6 +10,7 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `crates/drone-core/src/patch.rs` | The patch (`Patch`), loading any JSON the browser's way, the factory patches, Random |
 | `crates/drone-core/src/engine.rs` | The engine: `Params`, `Engine::set_params / play / stop / set_solo / set_reverb / set_expr / key_on / key_move / key_off / tick` |
 | `crates/drone-core/src/keys.rs` | The Keys synth: four voices (osc → drive → biquad / ladder → pressure → envelope → pan) and its LFO |
+| `crates/drone-core/src/fx.rs` | The effects bank: the six effects, their settings (`FX_KINDS`), checking a patch's `fx`, `FxParams` and `FxBank` |
 | `crates/drone-core/src/expr.rs` | The expression plates' offsets: their layout (`ExprVals`) and the browser's key names |
 | `crates/drone-core/src/dsp/` | Building blocks: wavetables and the oscillator, noise, biquad (Web Audio's formulas), ladder, LFO, delay line, convolver (the reverb), compressor (the limiter), `Smooth`, random generators |
 | `crates/drone-core/src/golden.rs` | Offline renders and their analysis, matching `browser/tests/golden.js` |
@@ -19,9 +20,10 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `src/ui/controls.rs` | Knobs, faders and LED-key rows bound to patch values, with legends and readouts |
 | `src/ui/widgets.rs`, `theme.rs` | The panel hardware, looks and colours: re-exports of TAW-Panel's Box looks (`taw_panel::widgets`, `taw_panel::theme`), pinned to a commit in `Cargo.toml`. Change them in TAW-Panel, release a version there, then move the pin |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |
+| `src/ui/fxwin.rs` | The Effects window: the flowchart and the six slots |
 | `src/ui/perf.rs` | The Play view's Performance block: the plates and the Keys, their drawing, and mouse, touch and keyboard playing |
 
-**Pop-out windows** are egui immediate viewports (`DroneApp::popout`). egui's zoom is shared by every window, so a pop-out draws its section on a layer with its own transform (`Context::set_transform_layer`), scaled to fit the window; `perf::Space` maps window positions to design coordinates for gestures, and egui maps them for the knobs and menus.
+**Pop-out windows** are egui immediate viewports (`DroneApp::popout`). egui's zoom is shared by every window, so a pop-out draws its section on a layer with its own transform (`Context::set_transform_layer`), scaled to fit the window; `perf::Space` maps window positions to design coordinates for gestures, and egui maps them for the knobs and menus. The Effects window works the same way (`DroneApp::fx_window`). Each window's place and size are saved (`WinRect`) in the window system's units, not egui's zoomed points, and applied only when the window opens: a builder that changed every frame would keep resizing it.
 | `browser/` | The browser version (fixes only) and its tests |
 
 ## Signal flow
@@ -35,6 +37,16 @@ noise → level → pan ───┴ bus (×0.22) → filter (biquad or ladder, 
                                                                                                       └─ reverb ────────┤
                                                                           sum → master → limiter → out ◄────────────────┘
 ```
+
+With effects (`crates/drone-core/src/fx.rs`), the drone (after the swell) and the Keys each run through the slots set to their input before they reach the Delay, Reverb and dry sum, and the Mix slots process the sum before the master:
+
+```
+drone → [Drone and Both slots] ─┐                     ┌─ dry ─────┐
+                                ├─ delay / reverb sends ┼─ delay ───┼─ sum → [Mix slots] → master → limiter → out
+keys  → [Keys and Both slots] ──┘                     └─ reverb ──┘
+```
+
+- **The effects bank** (`FxBank`): six slots in order. A slot on Both runs two copies of its effect (one per input) with one shared sweep, so the drone and the Keys stay apart for the Dry plate. Every slot's delay lines (up to 2.1 s of tape, 50 ms for chorus and flanger) for both copies are allocated in `FxBank::new`, so changing an effect or its input never allocates on the audio thread; a slot that changes effect or input, or comes back on, starts clean. On/off is a 20 ms fade; settings glide (the tape's time slowly, like a tape machine). An empty or switched-off bank is skipped altogether, so the golden renders are untouched. A full bank costs about 1.7% of one core at 48 kHz.
 
 - **Oscillators** read band-limited wavetables (one table per octave band, built at the device's sample rate) with fold and FM. FM runs in a ring: each oscillator is modulated by the one before it, and OSC 1 by OSC 6.
 - **LFOs** add to filter detune (cents), oscillator detune, the amp gain or the pans (odd and even oscillators move opposite ways), as in the browser.
@@ -58,7 +70,7 @@ The callback copies its output into a third queue for the Monitor, and raises th
 
 The same JSON as the browser version (see `browser/docs/ARCHITECTURE.md`, "Patch format"). `Patch::from_value()` follows the browser's `normalize()` exactly: it merges whatever comes in onto `default_value()` field by field, only where the type matches, checks sequencer patterns with `clean_pattern()` and clamps Keys tuning. So patches from any browser version, partial files and damaged files all load.
 
-The engine's `Params` take what they need from `keys` (`KeysParams`); octave, scale and tuning only change the pitches the panel sends. `seq` isn't played yet (step 3), but it's checked, kept and saved, so a patch makes the round trip between the browser and native versions without losing anything.
+`fx` (the effects bank) is native only: `fx::normalize()` checks it (unknown effects become empty slots, settings are clamped, missing ones take their defaults), and the browser version ignores it. The engine's `Params` take what they need from `keys` (`KeysParams`) and `fx` (`FxParams`); octave, scale and tuning only change the pitches the panel sends. `seq` isn't played yet (step 3), but it's checked, kept and saved, so a patch makes the round trip between the browser and native versions without losing anything.
 
 ## Saving
 

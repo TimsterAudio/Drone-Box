@@ -63,6 +63,11 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] A release workflow for the native app (Linux and Windows packages, as EQ Box's): a new version in `Cargo.toml` on `main` publishes it
 - [x] Release v0.6.0: steps 1 and 2, released early at the user's request so the native app can be tested before step 3
 
+### After v0.6.0: from testing (2026-12-01)
+- [x] The Expression and Keys windows (and the Effects window) remember their size and place
+- [x] Keys: two octaves, and a piano keyboard layout, both optional
+- [x] An effects bank: six slots (chorus, flanger, phaser, tape delay, drive, tremolo), each on the drone, the Keys, both or the whole mix, in its own window with a flowchart of the signal path
+
 ### Step 3: Sequencer, Monitor and windows (then v0.7.0)
 - [ ] The sequencer, with sample-accurate timing
 - [x] Monitor (scope, spectrum, meters), in the panel (step 1)

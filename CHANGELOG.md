@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Effects:** an **FX** key in the top strip opens the Effects window, a bank of six slots saved with the patch. Each slot holds a Chorus, Flanger, Phaser, Tape Delay (wow and flutter, darkening repeats), Drive or Tremolo (with a Stereo auto-pan), switches on and off without clicks, moves earlier or later, and takes its input from the **Drone**, the **Keys**, **Both** (each through its own copy of the effect, so they stay apart) or the whole **Mix** after the Delay and Reverb. A flowchart across the top of the window draws the signal path as it stands: the drone and Keys lines through their slots, joining for the Delay, the dry sound and the Reverb, then the Mix slots and the output. A patch with no effects sounds exactly as before (and as the browser version); the browser version ignores a patch's effects.
+- **Keys:** **2 octaves** (25 positions; the second octave uses the same tuning) and a **Piano** layout (white and black keys: 1/1 is C, 16/15 C♯, and so on), from tabs on the Keys section's top edge. Both are remembered between runs, not saved in patches.
+
+### Changed
+- The Expression and Keys windows open at the size and place they were last, and so does the new Effects window. (Positions aren't restored on Wayland, which doesn't let apps place their windows.)
+
 ## [0.6.0] — 2026-11-30
 
 The first native Drone Box: a Rust app for Windows and Linux, at the end of "Going native" step 2 (released early, for testing; the sequencer comes with step 3). One folder, no install, no browser. The browser version stays at v0.5.0.

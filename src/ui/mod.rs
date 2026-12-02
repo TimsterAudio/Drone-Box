@@ -1,7 +1,10 @@
 pub mod app;
 pub mod controls;
 pub mod fxwin;
+pub mod loopview;
 pub mod monitor;
 pub mod perf;
+pub mod seqloop;
+pub mod seqview;
 pub mod theme;
 pub mod widgets;

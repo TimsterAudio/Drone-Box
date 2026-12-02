@@ -284,6 +284,8 @@ pub struct Sink<'a> {
     pub voices: Option<[u32; MAX_VOICES]>,
     pub now: f64,
     pub lcd: &'a mut Option<(String, String)>,
+    /// Notes played, for the sequencer to record.
+    pub log: &'a mut Vec<super::seqloop::NoteLog>,
 }
 
 impl Sink<'_> {
@@ -305,6 +307,9 @@ impl KeysUi {
     }
 
     fn note_on(&mut self, st: &Note, out: &mut Sink) {
+        if st.tune.is_none() {
+            out.log.push(super::seqloop::NoteLog::On(st.id, st.idx, st.p));
+        }
         self.active.insert(
             st.id,
             Active {
@@ -345,6 +350,7 @@ impl KeysUi {
     }
 
     fn note_off(&mut self, id: u32, out: &mut Sink) {
+        out.log.push(super::seqloop::NoteLog::Off(id));
         let had = out.has_voice(id);
         out.cmds.push(Cmd::KeyOff(id));
         self.active.remove(&id);

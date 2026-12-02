@@ -1,6 +1,6 @@
 # Drone Box
 
-Timster's Audio Works · native **v0.7.0** · browser **v0.5.0**
+Timster's Audio Works · native **v0.8.0** · browser **v0.5.0**
 
 A six-oscillator drone synthesizer: just-intonation intervals, slow drift and beating, a ladder filter, swells, long delays and huge reverbs, for drones that breathe for as long as you let them.
 
@@ -8,7 +8,7 @@ Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a
 
 | | Where | Status |
 |---|---|---|
-| **Native app** | the repository root | **v0.7.0**: the engine, the full panel, the Keys and the expression plates ("Going native" steps 1 and 2), and an effects bank. The sequencer comes next. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest). |
+| **Native app** | the repository root | **v0.8.0**: the engine, the full panel, the Keys and the expression plates, an effects bank, and now the sequencer and the looper (with audio input). [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest). |
 | **Browser version** | [`browser/`](browser/) | Finished at v0.5.0: everything, including Keys, expression plates and the sequencer. Fixes only. [Download it from Releases](https://github.com/TimsterAudio/Drone-Box/releases/tag/v0.5.0). |
 
 ## The native app

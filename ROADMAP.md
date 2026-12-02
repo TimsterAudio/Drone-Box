@@ -69,8 +69,12 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [x] The native user guide, *Drone Box for Dummies* for v0.7.0
 - [x] An effects bank: six slots (chorus, flanger, phaser, tape delay, drive, tremolo), each on the drone, the Keys, both or the whole mix, in its own window with a flowchart of the signal path
 
-### Step 3: Sequencer, Monitor and windows (then v0.8.0)
-- [ ] The sequencer, with sample-accurate timing
+### Step 3 (and 4): Sequencer and looper (then v0.8.0)
+Started 2026-12-02. The two are separate modules in the engine (`seq.rs`, `looper.rs`) sharing one clock (`transport.rs`), with a parameter registry (`params.rs`) that plug-in automation and MIDI learn can use later. The native sequencer is its own design (not a port of the browser's): patches keep the browser's `seq` untouched.
+- [x] The sequencer, in the engine, with sample-accurate timing: eight patterns of Keys notes and control lanes, Tempo or Free time, Chain and queued switching, quantise, touch-automation recording, editing on a timeline
+- [x] The looper (step 4, brought forward): see Stage 6
+- [ ] Plate gestures in the sequencer (the browser's sequencer recorded them)
+- [ ] Sequencer and Looper in their own windows, and an always-on-top Performance window; Monitor in its own window
 - [x] Monitor (scope, spectrum, meters), in the panel (step 1)
 - [ ] The Perform view and pop-out windows, including an always-on-top Performance window and Monitor (the Play view came with step 2)
 - [x] A native user guide (v0.7.0)
@@ -78,7 +82,7 @@ This is where Drone Box is heading, and the to-do list that keeps it on track. I
 - [ ] Release v0.8.0
 
 ### Step 4: The looper
-- [ ] Stage 6 (below), with audio input and latency compensation
+- [x] Stage 6 (below), with audio input and latency compensation: started in v0.8.0
 
 ### Later, once native
 - [ ] Drone Box as a **plugin** (VST3 / CLAP, via nih-plug) inside a DAW
@@ -270,13 +274,16 @@ A semi-modular patch bay: the modulation matrix drawn as cables. Mock-up: [docs/
 **Decided (October 2026):** the looper is the reason to go native. Recording a mic or instrument in time, holding long takes in memory and saving loops as WAV files are all where the browser is weakest. It's the headline feature of the native Drone Box (Step 4 of **Going native**).
 
 
-- [ ] 4–8 loop tracks with record, overdub and undo
-- [ ] Half-speed and reverse per track
-- [ ] Per-track decay, so overdubs slowly fade away
-- [ ] Loops locked to a master length, or free lengths that drift out of phase
-- [ ] Recording from the synth and from mic or line input, with latency compensation
-- [ ] Per-track mixer
-- [ ] WAV export of loops and the whole session
+- [x] 4 loop tracks (the engine has room for 8) with record, overdub and undo (and redo) (v0.8.0)
+- [x] Half-speed and reverse per track (v0.8.0)
+- [x] Per-track decay ("Keep"), so overdubs slowly fade away (v0.8.0)
+- [x] Loops locked to a master length or to the sequencer's bars, or free lengths that drift out of phase (v0.8.0)
+- [x] Recording from the synth and from mic or line input, with latency compensation (measured, plus an offset) (v0.8.0)
+- [x] Per-track level and pan (v0.8.0)
+- [x] WAV export of each loop (v0.8.0)
+- [ ] WAV export of the whole session (a mixdown), and importing a WAV into a track
+- [ ] A latency test (a click out, measured back in) to set the input offset exactly
+- [ ] Loops kept between runs (saved as WAVs beside the settings)
 
 ## Stage 7: More ambitious
 

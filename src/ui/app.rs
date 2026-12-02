@@ -7,8 +7,11 @@
 use super::controls::*;
 use super::monitor::Monitor;
 use super::perf::{contacts, tab, Contact, Perf, Sink, Space};
+use super::seqloop::{LoopSettings, NoteLog, SeqLoop};
+use super::seqview::SeqView;
 use super::theme::*;
 use super::widgets::{self, lcd, lcd_combo, meter, stripe, text};
+use super::{loopview, seqview};
 use crate::audio::{self, Cmd, Running};
 use drone_core::dsp::convolver::Convolver;
 use drone_core::dsp::rng::Rng;
@@ -67,6 +70,11 @@ pub struct Saved {
     /// The Keys: two octaves rather than one, and a piano keyboard rather than strips.
     pub keys_two: bool,
     pub keys_piano: bool,
+    /// The Play view's Sequencer and Looper sections.
+    pub show_seq: bool,
+    pub show_loop: bool,
+    /// The looper's settings (loops themselves aren't saved: export them).
+    pub looper: LoopSettings,
     /// The Effects window: open, and where it was last.
     pub show_fx: bool,
     pub win_fx: Option<WinRect>,
@@ -148,6 +156,9 @@ impl Default for Saved {
             win_keys: None,
             keys_two: false,
             keys_piano: false,
+            show_seq: false,
+            show_loop: false,
+            looper: LoopSettings::default(),
             show_fx: false,
             win_fx: None,
         }
@@ -198,6 +209,8 @@ fn tab_width(cx: &Cx, label: &str) -> f32 {
 struct Layout {
     /// The controls row (LFOs to Reverb) is shown.
     ctrl: bool,
+    seq: Option<f32>,
+    looper: Option<f32>,
     expr: Option<f32>,
     keys: Option<f32>,
     /// The bottom of the panel.
@@ -235,6 +248,13 @@ pub struct DroneApp {
     devices: Vec<audio::DeviceInfo>,
     rng: Rng,
     perf: Perf,
+    /// The sequencer's recording and the looper's buffers (the panel's side).
+    sl: SeqLoop,
+    seqv: SeqView,
+    /// Audio inputs, for the Audio window.
+    inputs: Vec<audio::DeviceInfo>,
+    /// Keys notes played this frame, for recording.
+    note_log: Vec<NoteLog>,
     /// Where each window opened this time (see `WinRect::opening`); None while it's closed.
     open_at: [Option<Option<WinRect>>; 3],
     design: Vec2,
@@ -284,6 +304,10 @@ impl DroneApp {
             devices: Vec::new(),
             rng: Rng::new(now().to_bits()),
             perf: Perf::default(),
+            sl: SeqLoop::default(),
+            seqv: SeqView::default(),
+            inputs: Vec::new(),
+            note_log: Vec::new(),
             open_at: [None; 3],
             design: DESIGN,
             s,
@@ -303,6 +327,10 @@ impl DroneApp {
 
     fn touch(&mut self, name: &str, value: &str) {
         self.touched = Some((name.to_string(), value.to_string(), now()));
+        // While the sequencer plays, a control in your hand holds its lane (and records, with Rec on).
+        if let Some(a) = self.audio.as_mut() {
+            self.sl.touched(name, &mut self.patch, a, now());
+        }
     }
 
     fn notify(&mut self, msg: impl Into<String>) {
@@ -322,6 +350,9 @@ impl DroneApp {
                 }
                 self.sent = Some(params);
                 self.reverb_built = self.patch.reverb.decay;
+                // A new engine: it needs the sequencer and the looper settings again (and its loops
+                // are gone).
+                self.sl.sync(&self.patch, &self.s.looper, &mut r, true);
                 self.audio = Some(r);
                 self.audio_error = None;
             }
@@ -371,6 +402,9 @@ impl DroneApp {
         }
         while let Ok(r) = self.reverb_rx.try_recv() {
             self.send(Cmd::Reverb(r));
+        }
+        if let Some(a) = self.audio.as_mut() {
+            self.sl.sync(&self.patch, &self.s.looper, a, false);
         }
         if let Some(a) = self.audio.as_mut() {
             a.collect_garbage();
@@ -443,6 +477,50 @@ impl DroneApp {
         }
     }
 
+    /// Write every loop to a WAV file (32-bit float, at the output's rate) in a folder you choose.
+    fn export_loops(&mut self) {
+        let Some(a) = self.audio.as_ref() else { return };
+        let rate = a.rate as u32;
+        let loops: Vec<(
+            usize,
+            std::sync::Arc<drone_core::looper::LoopBuf>,
+            drone_core::looper::Status,
+        )> = (0..drone_core::looper::TRACKS)
+            .filter_map(|k| {
+                let st = a.shared.tracks[k].get();
+                let buf = self.sl.bufs[k].clone()?;
+                (st.len > 0).then_some((k, buf, st))
+            })
+            .collect();
+        if loops.is_empty() {
+            self.notify("No loops to export yet.");
+            return;
+        }
+        let Some(dir) = rfd::FileDialog::new()
+            .set_title("Export loops to a folder")
+            .pick_folder()
+        else {
+            return;
+        };
+        let mut written = 0;
+        for (k, buf, st) in loops {
+            let bytes = drone_core::looper::wav((0..st.len).map(|i| buf.get(st.layer, i)), rate);
+            let path = dir.join(format!("Drone Box loop {}.wav", k + 1));
+            match std::fs::write(&path, bytes) {
+                Ok(()) => written += 1,
+                Err(e) => {
+                    self.notify(format!("Couldn't write {}: {e}", path.display()));
+                    return;
+                }
+            }
+        }
+        self.notify(format!(
+            "Exported {written} loop{} to {}",
+            if written == 1 { "" } else { "s" },
+            dir.display()
+        ));
+    }
+
     fn import(&mut self) {
         if let Some(path) = rfd::FileDialog::new()
             .add_filter("Drone Box patch", &["json"])
@@ -487,6 +565,9 @@ impl DroneApp {
 impl eframe::App for DroneApp {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.fit_to_window(ui);
+        if let Some(a) = self.audio.as_ref() {
+            self.sl.mirror(&mut self.patch, a, now());
+        }
         self.perf.keys.two = self.s.keys_two;
         self.perf.keys.piano = self.s.keys_piano;
         let th = self.s.theme();
@@ -589,6 +670,11 @@ impl eframe::App for DroneApp {
             }
         }
         (self.s.keys_two, self.s.keys_piano) = (self.perf.keys.two, self.perf.keys.piano);
+        // Keys notes played while the sequencer records go into its pattern.
+        let log = std::mem::take(&mut self.note_log);
+        if let Some(a) = self.audio.as_ref() {
+            self.sl.notes(&log, &mut self.patch, a, now());
+        }
         self.windows(ui.ctx());
         self.sync_engine();
     }
@@ -908,6 +994,7 @@ impl DroneApp {
             self.show_audio = !self.show_audio;
             if self.show_audio {
                 self.devices = audio::outputs(self.s.audio.backend.as_deref());
+                self.inputs = audio::inputs(self.s.audio.backend.as_deref());
             }
         }
 
@@ -1507,6 +1594,8 @@ impl DroneApp {
         if self.s.view == View::Panel {
             return Layout {
                 ctrl: true,
+                seq: None,
+                looper: None,
                 expr: None,
                 keys: None,
                 height: DESIGN.y,
@@ -1516,6 +1605,16 @@ impl DroneApp {
         let ctrl = self.s.show_ctrl;
         let perf = if ctrl { 881.0 } else { 657.0 };
         let mut y = perf;
+        let seq = self.s.show_seq.then(|| {
+            let at = y;
+            y += seqview::HEIGHT + 21.0;
+            at
+        });
+        let looper = self.s.show_loop.then(|| {
+            let at = y;
+            y += loopview::HEIGHT + 21.0;
+            at
+        });
         let expr = (self.s.show_expr && !self.s.pop_expr).then(|| {
             let at = y;
             y += 218.0 + 21.0;
@@ -1528,6 +1627,8 @@ impl DroneApp {
         });
         Layout {
             ctrl,
+            seq,
+            looper,
             expr,
             keys,
             height: y + 24.0,
@@ -1537,17 +1638,40 @@ impl DroneApp {
 
     /// The Play view's Performance block: its tabs, the plates and the Keys, and their gestures.
     fn performance(&mut self, cx: &mut Cx, lay: &Layout, contacts: &[Contact]) {
-        // Tabs on the block's top edge, right to left: Keys, Expression, Controls (show or hide; at least
-        // one of the plates and the Keys stays shown), then a Window tab for the first section below.
+        // Tabs on the block's top edge, right to left: Keys, Expression, Looper, Sequencer, Controls
+        // (show or hide; at least one of the plates and the Keys stays shown), then a Window tab for the
+        // first section below.
+        if let Some(sy) = lay.seq {
+            let out = seqview::draw(
+                cx,
+                sy,
+                &mut self.patch,
+                &mut self.sl,
+                &mut self.seqv,
+                self.audio.as_mut(),
+                self.s.keys_two,
+            );
+            if out.start_drone && !self.playing {
+                self.toggle_play();
+            }
+        }
+        if let Some(ly) = lay.looper {
+            let out = loopview::draw(cx, ly, &mut self.s.looper, &mut self.sl, self.audio.as_mut());
+            if out.export {
+                self.export_loops();
+            }
+        }
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
         let mut lcd_msg = None;
+        let mut log = Vec::new();
         let t = now();
         let mut sink = Sink {
             cmds: &mut cmds,
             voices,
             now: t,
             lcd: &mut lcd_msg,
+            log: &mut log,
         };
         if let Some(ey) = lay.expr {
             self.perf
@@ -1559,9 +1683,21 @@ impl DroneApp {
         // The tabs go on after the sections, so a look that fills its sections doesn't cover them.
         let y = lay.perf;
         let mut x = 1854.0;
-        let tabs = [("Keys", 2), ("Expression", 1), ("Controls", 0)];
+        let tabs = [
+            ("Keys", 2),
+            ("Expression", 1),
+            ("Looper", 4),
+            ("Sequencer", 3),
+            ("Controls", 0),
+        ];
         for (label, k) in tabs {
-            let on = [self.s.show_ctrl, self.s.show_expr, self.s.show_keys][k];
+            let on = [
+                self.s.show_ctrl,
+                self.s.show_expr,
+                self.s.show_keys,
+                self.s.show_seq,
+                self.s.show_loop,
+            ][k];
             let w = tab_width(cx, label);
             if tab(cx, x, y, label, on, label) {
                 match k {
@@ -1574,6 +1710,8 @@ impl DroneApp {
                         self.s.show_keys = !on;
                         self.s.pop_keys = false;
                     }
+                    3 => self.s.show_seq = !on,
+                    4 => self.s.show_loop = !on,
                     _ => {}
                 }
                 let what = if !on { "Shown" } else { "Hidden" };
@@ -1585,7 +1723,8 @@ impl DroneApp {
         let mut first = true;
         for (which, top) in [(Pop::Expr, lay.expr), (Pop::Keys, lay.keys)] {
             let Some(top) = top else { continue };
-            let tx = if first { x - 8.0 } else { 1854.0 };
+            // By the tabs when the section is at the top of the block; otherwise on its own edge.
+            let tx = if first && top == lay.perf { x - 8.0 } else { 1854.0 };
             first = false;
             if tab(cx, tx, top, "Window", false, &format!("window-{which:?}")) {
                 match which {
@@ -1599,6 +1738,7 @@ impl DroneApp {
         self.perf
             .gestures(cx.ui, Space::plain(cx.o), contacts, &mut self.patch, show, &mut sink);
         self.perf.expr.apply(&self.patch, self.solo, t, &mut cmds);
+        self.note_log.append(&mut log);
         for c in cmds {
             self.send(c);
         }
@@ -1623,13 +1763,16 @@ impl DroneApp {
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
         let mut lcd_msg = None;
+        let mut log = Vec::new();
         let mut sink = Sink {
             cmds: &mut cmds,
             voices,
             now: now(),
             lcd: &mut lcd_msg,
+            log: &mut log,
         };
         f(&mut self.perf, &mut self.patch, &mut sink);
+        self.note_log.append(&mut log);
         for c in cmds {
             self.send(c);
         }
@@ -1758,11 +1901,13 @@ impl DroneApp {
                     let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
                     let mut cmds = Vec::new();
                     let mut lcd_msg = None;
+                    let mut log = Vec::new();
                     let mut sink = Sink {
                         cmds: &mut cmds,
                         voices,
                         now: t_now,
                         lcd: &mut lcd_msg,
+                        log: &mut log,
                     };
                     match which {
                         Pop::Expr => self.perf.draw_expr(
@@ -1795,6 +1940,7 @@ impl DroneApp {
                     if which == Pop::Expr {
                         self.perf.expr.apply(&self.patch, self.solo, t_now, sink.cmds);
                     }
+                    self.note_log.append(&mut log);
                     for c in cmds {
                         self.send(c);
                     }
@@ -1903,6 +2049,23 @@ impl DroneApp {
                         }
                     });
                     ui.end_row();
+                    ui.label("Input (looper)");
+                    let cur = a
+                        .input
+                        .as_ref()
+                        .and_then(|d| self.inputs.iter().find(|x| &x.id == d))
+                        .map_or("None".into(), |d| d.label.clone());
+                    egui::ComboBox::from_id_salt("input").width(320.0).selected_text(cur).show_ui(ui, |ui| {
+                        if ui.selectable_label(a.input.is_none(), "None").clicked() {
+                            a.input = None;
+                        }
+                        for d in &self.inputs {
+                            if ui.selectable_label(a.input.as_deref() == Some(&d.id), &d.label).clicked() {
+                                a.input = Some(d.id.clone());
+                            }
+                        }
+                    });
+                    ui.end_row();
                     ui.label("Sample rate");
                     let cur = a.sample_rate.map_or("Device default".into(), |r| format!("{r} Hz"));
                     egui::ComboBox::from_id_salt("rate").selected_text(cur).show_ui(ui, |ui| {
@@ -1927,6 +2090,7 @@ impl DroneApp {
                     apply = ui.button("Apply").clicked();
                     if ui.button("Refresh devices").clicked() {
                         self.devices = audio::outputs(self.s.audio.backend.as_deref());
+                        self.inputs = audio::inputs(self.s.audio.backend.as_deref());
                     }
                 });
                 ui.add_space(4.0);
@@ -1939,6 +2103,7 @@ impl DroneApp {
             });
             if apply {
                 self.devices = audio::outputs(self.s.audio.backend.as_deref());
+                self.inputs = audio::inputs(self.s.audio.backend.as_deref());
                 self.start_audio();
             }
             self.show_audio = open;

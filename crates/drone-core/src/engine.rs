@@ -32,7 +32,13 @@ use crate::dsp::{cents, pan_gains};
 use crate::expr::{self, ExprVals};
 use crate::fx::{FxBank, FxParams};
 use crate::keys::{Keys, KeysParams, MAX_VOICES};
-use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, WAVES};
+use crate::looper::{self, LoopBuf, Looper, LooperParams};
+use crate::patch::{
+    index_of, parse_ratio, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_KEYS, NUM_OSC, WAVES,
+};
+use crate::seq::{self, SeqData, Sequencer};
+use crate::transport::Transport;
+use std::sync::Arc;
 
 pub const LFO_OFF: u8 = 0;
 pub const LFO_FILTER: u8 = 1;
@@ -53,8 +59,11 @@ const LOOP_QUANTUM: usize = 128;
 pub struct OscParams {
     pub on: bool,
     pub wave: u8,
-    /// Root × interval × octave, in Hz.
+    /// Root × interval × octave, in Hz (`Params::refresh_pitch` keeps it in step with the three).
     pub hz: f64,
+    /// The interval as a ratio, and the octave.
+    pub ratio: f64,
+    pub oct: f64,
     pub detune: f64,
     pub level: f64,
     pub pan: f64,
@@ -75,6 +84,10 @@ pub struct LfoParams {
 /// audio thread without allocating.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Params {
+    /// The root: note (0–11 above C), octave and the A4 reference.
+    pub root_note: f64,
+    pub root_octave: f64,
+    pub a4: f64,
     pub oscs: [OscParams; NUM_OSC],
     pub glide: f64,
     pub noise_color: u8,
@@ -96,9 +109,54 @@ pub struct Params {
     pub keys: KeysParams,
     /// The effects bank.
     pub fx: FxParams,
+    /// The Keys' octave and each interval's tuning in cents, for notes the engine plays itself (the
+    /// sequencer's).
+    pub keys_octave: f64,
+    pub keys_tune: [f64; NUM_KEYS],
 }
 
+/// The Keys' intervals as ratios: the twelve, then the octave.
+pub const KEY_RATIOS: [f64; NUM_KEYS] = [
+    1.0,
+    16.0 / 15.0,
+    9.0 / 8.0,
+    6.0 / 5.0,
+    5.0 / 4.0,
+    4.0 / 3.0,
+    7.0 / 5.0,
+    3.0 / 2.0,
+    8.0 / 5.0,
+    5.0 / 3.0,
+    7.0 / 4.0,
+    15.0 / 8.0,
+    2.0,
+];
+
 impl Params {
+    /// The root note's frequency (as `Patch::root_hz`).
+    pub fn root_hz(&self) -> f64 {
+        let midi = 12.0 * (self.root_octave + 1.0) + self.root_note;
+        self.a4 * 2f64.powf((midi - 69.0) / 12.0)
+    }
+
+    /// Work out every oscillator's frequency again after the root, an interval or an octave changed.
+    pub fn refresh_pitch(&mut self) {
+        let root = self.root_hz();
+        for o in self.oscs.iter_mut() {
+            o.hz = root * o.ratio * 2f64.powf(o.oct);
+        }
+    }
+
+    /// A Keys position's pitch (0–24: the 13 intervals, then the 12 above), plus `oct` octaves, as the
+    /// panel works it out (`perf::pos_hz`).
+    pub fn key_hz(&self, pos: usize, oct: f64) -> f64 {
+        let (deg, up) = if pos <= 12 { (pos, 0.0) } else { (pos.min(24) - 12, 1.0) };
+        self.root_hz()
+            * KEY_RATIOS[deg]
+            * 2f64.powf(self.keys_octave + up + oct)
+            * 2f64.powf(self.keys_tune[deg] / 1200.0)
+    }
+
     pub fn from_patch(p: &Patch) -> Params {
         let pick = |list: &[(&str, &str)], id: &str, or: usize| index_of(list, id).unwrap_or(or) as u8;
         let mut oscs = [OscParams::default(); NUM_OSC];
@@ -108,6 +166,8 @@ impl Params {
                 on: s.on,
                 wave: pick(&WAVES, &s.wave, 0),
                 hz: p.osc_hz(i),
+                ratio: parse_ratio(&s.ratio),
+                oct: s.oct,
                 detune: s.detune,
                 level: s.level,
                 pan: s.pan,
@@ -122,7 +182,18 @@ impl Params {
             rate: p.lfos[i].rate,
             depth: p.lfos[i].depth,
         };
+        let mut keys_tune = [0.0; NUM_KEYS];
+        if let Some(t) = p.keys["tune"].as_array() {
+            for (k, v) in keys_tune.iter_mut().zip(t) {
+                *k = v.as_f64().unwrap_or(0.0);
+            }
+        }
         Params {
+            root_note: p.root.note,
+            root_octave: p.root.octave,
+            a4: p.root.a4,
+            keys_octave: p.keys["octave"].as_f64().unwrap_or(2.0),
+            keys_tune,
             oscs,
             glide: p.root.glide,
             noise_color: pick(&NOISE_COLOURS, &p.noise.color, 1),
@@ -220,12 +291,24 @@ pub struct Engine {
     expr: [Smooth; expr::N],
     expr_drift: [f64; NUM_OSC],
     fx: FxBank,
+    /// The clock the sequencer and looper keep time by.
+    pub transport: Transport,
+    seq: Sequencer,
+    looper: Looper,
+    /// The settings the panel sent, and what the sequencer's lanes hold over them (NaN: no lane), by
+    /// parameter index. `p` is the two together.
+    base: Params,
+    auto: Box<[f64]>,
+    /// The audio input, this sample.
+    input: [f64; 2],
 }
 
 impl Engine {
     /// A new engine for `rate` Hz. `seed` seeds the noise, the drift and the oscillators' start phases.
     /// Allocates (wavetables, delay lines): build it off the audio thread.
     pub fn new(rate: f64, seed: u64) -> Self {
+        // Build the parameter registry here, off the audio thread, before anything looks it up there.
+        let _ = crate::params::all();
         let mut rng = Rng::new(seed);
         let mut voices = [Voice::default(); NUM_OSC];
         for v in voices.iter_mut() {
@@ -288,6 +371,12 @@ impl Engine {
             expr: [Smooth::new(0.0); expr::N],
             expr_drift: [0.0; NUM_OSC],
             fx: FxBank::new(rate),
+            transport: Transport::new(rate),
+            seq: Sequencer::new(),
+            looper: Looper::new(rate),
+            base: Params::default(),
+            auto: vec![f64::NAN; crate::params::count()].into_boxed_slice(),
+            input: [0.0; 2],
         }
     }
 
@@ -323,7 +412,22 @@ impl Engine {
 
     /// Apply new settings. `instant`: a patch was just loaded; with the drone stopped, pitches jump
     /// rather than glide (as in the browser).
+    /// New settings from the panel. While the sequencer plays, its lanes keep hold of their controls.
     pub fn set_params(&mut self, p: &Params, instant: bool) {
+        self.base = *p;
+        let mut eff = *p;
+        if self.seq.playing {
+            let all = crate::params::all();
+            for (i, v) in self.auto.iter().enumerate() {
+                if !v.is_nan() {
+                    all[i].apply(&mut eff, *v);
+                }
+            }
+        }
+        self.apply_params(&eff, instant);
+    }
+
+    fn apply_params(&mut self, p: &Params, instant: bool) {
         self.p = *p;
         let r = self.rate;
         let glide = if instant && !self.running {
@@ -414,9 +518,108 @@ impl Engine {
         self.keys.voice_ids()
     }
 
-    /// True while the drone or the Keys are sounding (or fading).
+    // ------------------------------------------------------------ sequencer
+
+    /// New patterns (and tempo). Returns the old ones, to be freed off the audio thread.
+    pub fn seq_set(&mut self, d: Box<SeqData>) -> Option<Box<SeqData>> {
+        self.transport.bpm = d.bpm;
+        self.transport.free = d.free;
+        self.seq.set_data(d)
+    }
+
+    /// Start the sequencer (and the Transport) from the top of the chosen pattern.
+    pub fn seq_play(&mut self) {
+        self.transport.start();
+        self.seq.play();
+        self.auto.fill(f64::NAN);
+    }
+
+    /// Stop it: its notes end, and the controls stay where its lanes left them.
+    pub fn seq_stop(&mut self) {
+        self.seq.stop();
+        self.seq_events();
+        self.transport.stop();
+        self.auto.fill(f64::NAN);
+    }
+
+    pub fn seq_queue(&mut self, pattern: usize) {
+        self.seq.queue(pattern);
+    }
+
+    /// A hand is on this control (a parameter index): its lane stands back for a moment.
+    pub fn seq_hold(&mut self, param: usize) {
+        self.seq.hold(param, (0.4 * self.rate) as u64);
+        if let Some(a) = self.auto.get_mut(param) {
+            *a = f64::NAN;
+        }
+    }
+
+    /// Playing, the pattern, the position in it (beats) and the pattern queued next.
+    pub fn seq_state(&self) -> (bool, usize, f64, Option<usize>) {
+        (self.seq.playing, self.seq.pattern, self.seq.pos, self.seq.queued)
+    }
+
+    /// What the lanes hold, by parameter index (NaN: nothing), for the panel to show.
+    pub fn lane_values(&self) -> &[f64] {
+        &self.auto
+    }
+
+    /// Act on what the sequencer did this sample.
+    fn seq_events(&mut self) {
+        let n = self.seq.n_events;
+        if n == 0 {
+            return;
+        }
+        let mut eff = self.p;
+        let mut moved = false;
+        for k in 0..n {
+            match self.seq.events[k] {
+                seq::Event::NoteOn { id, pos, oct, v } => {
+                    let hz = self.p.key_hz(pos as usize, oct);
+                    self.key_on(id, hz, v);
+                }
+                seq::Event::NoteOff(id) => self.key_off(id),
+                seq::Event::Param(i, v) => {
+                    crate::params::all()[i].apply(&mut eff, v);
+                    self.auto[i] = v;
+                    moved = true;
+                }
+            }
+        }
+        self.seq.n_events = 0;
+        if moved {
+            self.apply_params(&eff, false);
+        }
+    }
+
+    // ------------------------------------------------------------ looper
+
+    /// The audio input's next sample (call before `tick`).
+    pub fn set_input(&mut self, l: f64, r: f64) {
+        self.input = [l, r];
+    }
+
+    pub fn loop_params(&mut self, p: &LooperParams) {
+        self.looper.set_params(p);
+    }
+
+    /// Give a track its buffer; returns one to free off the audio thread.
+    pub fn loop_buffer(&mut self, track: usize, buf: Arc<LoopBuf>) -> Option<Arc<LoopBuf>> {
+        self.looper.set_buffer(track, buf)
+    }
+
+    /// Press a track's key; returns a buffer to free off the audio thread (when a track is cleared).
+    pub fn loop_action(&mut self, track: usize, a: looper::Action) -> Option<Arc<LoopBuf>> {
+        self.looper.action(track, a, &self.transport)
+    }
+
+    pub fn loop_status(&self, track: usize) -> looper::Status {
+        self.looper.status(track)
+    }
+
+    /// True while the drone or the Keys are sounding (or fading), the sequencer plays or a loop runs.
     pub fn busy(&self) -> bool {
-        self.sounding() || self.keys.busy(self.now)
+        self.sounding() || self.keys.busy(self.now) || self.seq.playing || self.looper.busy()
     }
 
     /// Oscillator solos, one bit each (0: none).
@@ -481,6 +684,10 @@ impl Engine {
     /// One stereo sample.
     #[inline]
     pub fn tick(&mut self) -> (f64, f64) {
+        // The Transport and the sequencer first, so a note lands on its own sample.
+        self.transport.tick();
+        self.seq.tick(self.transport.step());
+        self.seq_events();
         self.now += 1;
         if self.now >= self.drift_count {
             self.drift_count = self.now + (DRIFT_PERIOD * self.rate) as u64;
@@ -617,6 +824,11 @@ impl Engine {
         if self.fx.active_mix() {
             (l, r) = self.fx.tick_mix(l, r);
         }
+        // The looper records the synth as it is here (without the loops) or the input, and adds its loops
+        // and the monitored input.
+        let lp = self.looper.tick([l, r], self.input, &self.transport);
+        l += lp[0];
+        r += lp[1];
         l *= m;
         r *= m;
         self.comp.tick(&mut l, &mut r);
@@ -641,6 +853,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::dsp::convolver::{impulse_seeded, Convolver};
+    use crate::looper::{self, LoopBuf};
     use crate::patch::{factory, random};
 
     fn engine(p: &Patch) -> Engine {
@@ -775,6 +988,65 @@ mod tests {
             let pk = peak(&mut e, 2.0);
             assert!(pk > 0.05 && pk < 4.0, "{place}: peak {pk}");
         }
+    }
+
+    #[test]
+    fn the_sequencer_plays_notes_and_moves_controls() {
+        let mut p = factory().pop().unwrap(); // Init
+        p.delay.mix = 0.0;
+        p.reverb.mix = 0.0;
+        p.keys["release"] = serde_json::json!(0.05);
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4,
+            "notes": [{"t": 0, "d": 1, "pos": 7}],
+            "lanes": {"master.volume": [[0, 0.2], [4, 0.9]]}}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_play();
+        assert!(peak(&mut e, 0.4) > 0.02, "the note sounds without the drone");
+        let vol = crate::params::by_id("master.volume").unwrap();
+        let v1 = e.lane_values()[vol];
+        peak(&mut e, 0.6);
+        let v2 = e.lane_values()[vol];
+        assert!(v1 > 0.2 && v2 > v1 && (e.p.volume - v2).abs() < 1e-9, "{v1} {v2}");
+        // The panel's settings arrive; the lane keeps hold of Volume while it plays.
+        let mut base = Params::from_patch(&p);
+        base.volume = 0.05;
+        e.set_params(&base, false);
+        assert!((e.p.volume - v2).abs() < 1e-9);
+        // Stopped: the note is let go, and the next settings from the panel are what count.
+        e.seq_stop();
+        peak(&mut e, 0.5);
+        assert!(peak(&mut e, 0.2) < 1e-3);
+        e.set_params(&base, false);
+        assert_eq!(e.p.volume, 0.05);
+    }
+
+    #[test]
+    fn the_looper_records_the_synth_and_plays_it_back() {
+        let mut p = factory().pop().unwrap();
+        p.delay.mix = 0.0;
+        p.reverb.mix = 0.0;
+        p.keys["release"] = serde_json::json!(0.02);
+        let mut e = engine(&p);
+        e.loop_buffer(0, LoopBuf::new(48000 * 4));
+        e.key_on(1, 220.0, 0.9);
+        e.loop_action(0, looper::Action::Record);
+        let heard = peak(&mut e, 0.5);
+        e.loop_action(0, looper::Action::Record);
+        e.key_off(1);
+        peak(&mut e, 0.3);
+        assert_eq!(e.loop_status(0).state, looper::State::Playing);
+        assert_eq!(e.loop_status(0).len, 24000);
+        // The Keys have stopped; the loop plays them back.
+        let back = peak(&mut e, 0.5);
+        assert!(back > heard * 0.5, "{back} vs {heard}");
+        e.loop_action(0, looper::Action::PlayStop);
+        peak(&mut e, 0.1);
+        assert!(peak(&mut e, 0.2) < 1e-4, "stopped");
+        assert!(
+            e.loop_action(0, looper::Action::Clear).is_some(),
+            "the buffer comes back to be freed"
+        );
     }
 
     #[test]

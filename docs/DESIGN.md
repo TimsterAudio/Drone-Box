@@ -140,7 +140,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 
 ## Performance block
 
-The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`). The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme. The sequencer and the windows are still to come (step 3), and follow the browser's design when they're ported.
+The Play view's Performance block holds, top to bottom, the **Sequencer**, the **Looper**, the **Expression** plates and the **Keys**, each shown or hidden by its tab on the block's top edge (with **Controls**, which hides the LFO-to-Reverb row). The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`); the sequencer and looper are the native app's own. The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme.
 
 ### Keys
 
@@ -162,17 +162,20 @@ The Keys and the plates follow the browser's design below, at the same positions
 
 ### Sequencer
 
-- The **Sequencer** block has its controls on the left, packed into four rows, and the timeline on the right:
-  - row 1: Play and Rec (red, the transport colour), Pattern A–D (orange), Chain (yellow), Keep (grey)
-  - row 2: Time (Tempo / Free) and the Tempo and Bars (or Length) knobs
-  - row 3: Quantise notes
-  - row 4: Snap, Copy, Paste, Clear (grey), and the "+ Add lane…" menu (an LED-display style select)
-- A pattern key shows a dot when the pattern has content, and blinks while it's queued.
-- **The timeline** is an LED screen, like Monitor: dark red background, red-orange ink.
-  - A ruler with bar numbers (Tempo) or times (Free), and the pattern, length and tempo in its corner.
-  - The note grid: one row per Keys strip (2/1 at the top), each note a bar whose brightness follows its pressure; notes in another octave show +1 / −1.
-  - One lane per recorded control, named on the left with a × to delete it. Lanes are drawn red, plates amber (their glow colour); the selected lane is tinted orange.
-  - The playhead is white, or red while recording.
+- A section of the Play view (the **Sequencer** tab), its controls on the left in four rows, its timeline on the right:
+  - row 1: **Play** and **Rec** (red, the transport colour), patterns **A–H** (orange), **Chain** (yellow)
+  - row 2: **Time** (Tempo / Free), **Tempo** and **Length** knobs (lengths in bars: 1 to 64; in Free time a bar is 4 seconds)
+  - row 3: **Quantise notes** (Off, 1/4, 1/8, 1/16, 1/32)
+  - row 4: **Copy**, **Paste**, **Clear** (grey), and the **+ Lane…** menu (a display menu listing every control that can move)
+- A pattern key shows a dot when the pattern has something in it, and blinks while it's queued (it starts at the end of the one playing). While it plays, the pattern on screen is the one playing.
+- **The timeline** is a display, in the look's display style: a ruler with bar numbers (or seconds), the note grid (a row per Keys position, 13 or 25 with two octaves; each note a bar whose brightness follows its pressure, with +1 / −1 for notes octaves away), and the lanes, one per control, named on the left with a × to delete it, the selected one lighter. The playhead is white (the accent on a paper display).
+- Editing: click the grid to add a note (on the grid), click a note to delete it, drag it to move it, drag its end to change its length. Drag on a lane to draw values, Shift + drag to rub them out. The wheel scrolls the lanes.
+
+### Looper
+
+- A section of the Play view (the **Looper** tab): the looper's settings on the left, then four track strips divided by thin rules.
+- Settings: **Sync** (Free, Master, Bars), **Longest** (how long a new loop can be: 30 s to 5 minutes), **Monitor** (how much of the input you hear directly), **Offset** and **Auto** (the input latency: measured plus the offset, or the offset alone), **Export**, and a small display with the input's name, its level and the latency recordings are moved by.
+- Each track: a display with its name, state (Empty, Waiting for the bar, Recording, Overdub, Playing, Stopped), the waveform (the recording grows across against the master length), the playhead (red while overdubbing) and its length; keys **Rec** (which reads Close, Dub or Done as the loop goes on), **Play**, **Undo** (lit when there's something to undo or redo) and **Clear**; the source (**Synth** / **Input**), **Half** and **Rev**; **Level**, **Pan** and **Keep** (how much of the old sound each overdub pass keeps; modulation red).
 
 ### Effects window
 

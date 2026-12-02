@@ -105,10 +105,12 @@ dl dd{margin:2px 0 0 18px}
     <li><a href="#p7">Part 7: Expression plates</a></li>
     <li><a href="#p8">Part 8: Views and windows</a></li>
     <li><a href="#p8s">Part 8½: Effects</a> <span>(new in 0.7.0)</span></li>
-    <li><a href="#p9">Part 9: Patches, or how not to lose that perfect sound</a></li>
-    <li><a href="#p10">Part 10: Recipes</a></li>
-    <li><a href="#p11">Part 11: When things go wrong</a></li>
-    <li><a href="#p12">Part 12: The Part of Tens</a></li>
+    <li><a href="#pseq">Part 9: The sequencer</a> <span>(new in 0.8.0)</span></li>
+    <li><a href="#ploop">Part 10: The looper</a> <span>(new in 0.8.0)</span></li>
+    <li><a href="#p9">Part 11: Patches, or how not to lose that perfect sound</a></li>
+    <li><a href="#p10">Part 12: Recipes</a></li>
+    <li><a href="#p11">Part 13: When things go wrong</a></li>
+    <li><a href="#p12">Part 14: The Part of Tens</a></li>
     <li><a href="#gloss">Glossary for the jargon-averse</a></li>
   </ol>
 </nav>
@@ -195,7 +197,7 @@ dl dd{margin:2px 0 0 18px}
     <dt>Look · Colours</dt><dd>Two menus. The <b>Look</b> changes the hardware itself, not just the paint: <b>Panel</b> (the original), <b>Blue Line</b> (silver-skirted knobs, square buttons, blue rules), <b>Walnut</b> (aluminium knobs between wooden cheeks), <b>Rocker</b> (knobs with printed scales and rocker switches), <b>Patchbay</b> (white-skirted knobs and printed boxes, with a little patch cable for show), <b>Mocha</b> (flat knobs, membrane keys and a green LCD, very 1983), <b>Prism</b> (colour-coded modules and glowing round buttons), and <b>TAW Linen</b> and <b>TAW Graphite</b>, the calm hi-fi look of Timster's other apps. Each look comes in its own colours; the <b>Colours</b> menu underneath puts any of fifteen colour schemes on it instead, or goes back to "Look's own". Every control is in every look, in the same place.</dd>
     <dt>Knobs</dt><dd><b>Colour</b> tints each knob by what it does; <b>Pointer</b> keeps knobs plain and colours only the pointer. Same information, different taste.</dd>
     <dt>View</dt><dd><b>Panel</b> and <b>Play</b>. See <a href="#p8">Part 8</a>.</dd>
-    <dt>Audio · FX</dt><dd><b>Setup</b> opens the audio window: the audio system (WASAPI on Windows, ALSA on Linux), the output, the sample rate and the buffer size. <b>FX</b> opens the Effects window: see <a href="#p8s">Part 8½</a>.</dd>
+    <dt>Audio · FX</dt><dd><b>Setup</b> opens the audio window: the audio system (WASAPI on Windows, ALSA on Linux), the output, the looper's input, the sample rate and the buffer size. <b>FX</b> opens the Effects window: see <a href="#p8s">Part 8½</a>.</dd>
     <dt>Play / Stop</dt><dd>The big red key (or a switch, in the TAW looks). You know this one.</dd>
   </dl>
   <h3>Driving the controls</h3>
@@ -338,7 +340,7 @@ dl dd{margin:2px 0 0 18px}
     <li>Every window opens at the size and place it had last time, so you only arrange things once. Windows that were open when you quit open again when you start.</li>
   </ul>
   <p class="ic tech"><b>TECHNICAL STUFF</b> On Linux with Wayland, windows come back at their old size but the system decides where they go: Wayland doesn't let programs place their own windows. It's not us. Honest.</p>
-  <p class="ic remember"><b>REMEMBER</b> The sequencer (recording knob moves and Keys notes, then playing them back) is coming in version 0.8.0. Patches made in the web version keep their sequences when you load and save them here, so nothing is lost while you wait.</p>
+  <p class="ic remember"><b>REMEMBER</b> The Play view's block has more tabs than it used to: <b>Sequencer</b> and <b>Looper</b> join <b>Expression</b>, <b>Keys</b> and <b>Controls</b>. Light any combination; the panel shrinks to fit.</p>
 </section>
 
 <section id="p8s">
@@ -374,8 +376,77 @@ dl dd{margin:2px 0 0 18px}
   <p class="ic warning"><b>WARNING</b> A Tape Delay with Feedback near the top, on <b>Mix</b>, feeds the reverb's tail back into itself. It's glorious for about a minute. Then it's a lot. Keep a hand near <b>On</b>.</p>
 </section>
 
+<section id="pseq">
+  <h2><span class="pn">Part 9</span> The sequencer</h2>
+  <p>The <b>sequencer</b> remembers what you do (the Keys notes you play and the knobs, faders and switches you move) and does it again, round and round, so a drone can evolve on its own while you make tea, or while you play something else on top. Light the <b>Sequencer</b> tab in the Play view.</p>
+  <p class="ic tech"><b>TECHNICAL STUFF</b> The sequencer lives inside the sound engine, not the window, so it keeps perfect time even if you minimise Drone Box, or your computer is busy drawing something else. Its timing is accurate to the sample: about a fiftieth of a millisecond.</p>
+  <h3>Recording, the easy way</h3>
+  <ol class="steps">
+    <li>Press <b>Rec</b>, then <b>Play</b>. The drone starts too, if it wasn't playing.</li>
+    <li><b>Do things.</b> Sweep the filter, change the root note, mute an oscillator, play some Keys. Everything you touch is written into the pattern as the playhead passes: each control gets a <b>lane</b> of its own on the timeline.</li>
+    <li>The pattern loops. Go round again and add more, or redo a move: taking hold of a control overwrites its lane from where you take hold to where you let go, and leaves the rest alone. (Studios call this "touch automation". Now you can too.)</li>
+    <li>Press <b>Rec</b> again to stop recording. It carries on playing what you did; play along.</li>
+  </ol>
+  <p class="ic tip"><b>TIP</b> While it plays, grab any control that has a lane: the sequencer lets go of it while it's in your hand, then takes over again a moment after you let go. And the knobs move by themselves as their lanes play, which looks wonderfully haunted.</p>
+  <h3>The timeline</h3>
+  <ul>
+    <li><b>The note grid</b> (top) has one row per Keys position (two octaves' worth, if the Keys are on <b>2 octaves</b>). <b>Click</b> to add a note (it snaps to the Quantise grid), <b>click a note</b> to delete it, <b>drag</b> it to move it, and drag its right end to make it longer.</li>
+    <li><b>Lanes</b> (below) show one control each, named on the left. <b>Drag</b> on a lane to draw new values; <kbd>Shift</kbd> + drag rubs them out. The <b>×</b> deletes a lane. The mouse wheel scrolls if there are lots.</li>
+    <li><b>+ Lane…</b> adds a lane for any control without recording, so you can draw it instead. Any control that can move can have a lane: the oscillators, root, noise, LFOs, filter, swell, delay, reverb, volume, the Keys' knobs, and the effects.</li>
+  </ul>
+  <h3>The controls</h3>
+  <dl>
+    <dt>Patterns A to H</dt><dd>Eight patterns per patch, each with its own length. A little dot means a pattern has something in it. While playing, pressing another pattern makes it blink: it starts when the current one ends. No awkward jumps.</dd>
+    <dt>Chain</dt><dd>Plays every pattern that has something in it, in order, then loops: intro, middle, end, repeat.</dd>
+    <dt>Time: Tempo / Free</dt><dd><b>Tempo</b> counts beats and bars (Tempo from 20 to 300 BPM). <b>Free</b> counts plain seconds, for drones that don't believe in beats.</dd>
+    <dt>Length</dt><dd>From 1 to 64 bars (in Free time, a "bar" is 4 seconds, so up to about four minutes).</dd>
+    <dt>Quantise notes</dt><dd>The grid recorded and added notes snap to: Off, 1/4, 1/8, 1/16 or 1/32.</dd>
+    <dt>Copy, Paste, Clear</dt><dd>Copy a pattern, paste it over another, or clear one out.</dd>
+  </dl>
+  <p class="ic remember"><b>REMEMBER</b> Sequences are saved with the patch: <b>Save</b> and <b>Export</b> keep them together. When the sequencer stops, the controls stay where its lanes left them.</p>
+  <p class="ic warning"><b>WARNING</b> A sequence that plays a knob will keep playing that knob. If something won't stay where you put it, there's a lane for it: delete the lane (its <b>×</b>), record over it, or stop the sequencer.</p>
+  <p class="ic tech"><b>TECHNICAL STUFF</b> Patches made in the web version keep their old sequences, untouched, but the native sequencer is a new design and doesn't play them. Moves on the expression plates aren't recorded yet.</p>
+</section>
+
+<section id="ploop">
+  <h2><span class="pn">Part 10</span> The looper</h2>
+  <p>The <b>looper</b> records a stretch of sound and plays it back, round and round, while you play over it, and then lets you record over <i>that</i>. It's how one person becomes an ambient orchestra. Light the <b>Looper</b> tab in the Play view: four tracks, side by side.</p>
+  <h3>Your first loop</h3>
+  <ol class="steps">
+    <li>Get something sounding: the drone, the Keys, or both.</li>
+    <li>Press a track's <b>Rec</b>. Its screen says RECORDING and the waveform grows.</li>
+    <li>Press it again (it now says <b>Close</b>) when you've had enough. The loop plays back straight away.</li>
+    <li>Change the drone, play something else on the Keys, and listen to past you and present you getting along.</li>
+  </ol>
+  <h3>Each track</h3>
+  <dl>
+    <dt>Rec / Close / Dub / Done</dt><dd>One key does the lot. On an empty track it records; then it closes the loop; on a loop that's playing it <b>overdubs</b> (records on top), and <b>Done</b> ends the overdub.</dd>
+    <dt>Play</dt><dd>Silences the loop or brings it back. It keeps its place while it's silent, so it comes back in time.</dd>
+    <dt>Undo</dt><dd>Takes back the last overdub. Press again to put it back (redo). The key's light says there's something to undo.</dd>
+    <dt>Clear</dt><dd>Empties the track.</dd>
+    <dt>Synth / Input</dt><dd>What the track records: <b>Synth</b> (everything Drone Box is making, apart from the loops themselves) or <b>Input</b>: a microphone, a guitar, a sound card's line in. Choose the input in <b>Audio › Setup</b>.</dd>
+    <dt>Half and Rev</dt><dd>Play the loop at half speed (an octave down, twice as long: instant cathedral) or backwards (instant 1967).</dd>
+    <dt>Level, Pan and Keep</dt><dd><b>Keep</b> is how much of the old sound survives each overdub pass. At 100% layers pile up forever; at 70% every pass fades the old layers a little, so the loop keeps changing. Very Brian Eno. Very tape loop on a hot afternoon.</dd>
+  </dl>
+  <h3>Keeping loops together</h3>
+  <dl>
+    <dt>Sync: Master</dt><dd>The first loop you record sets the length; later loops round themselves to whole multiples of it (or a half or a quarter), so they all line up. (A loop that needs to be a bit longer keeps recording until it gets there: you'll see CLOSING.)</dd>
+    <dt>Sync: Bars</dt><dd>While the sequencer plays, recording starts and stops exactly on its bar lines. The screen says WAITING FOR THE BAR until then.</dd>
+    <dt>Sync: Free</dt><dd>Every loop is exactly as long as you made it, so they drift in and out of phase with each other: the classic tape-music trick, and gorgeous with drones.</dd>
+    <dt>Longest</dt><dd>How long a new loop can be, from 30 seconds to 5 minutes. Longer loops use more memory (5 minutes of stereo is a few hundred megabytes).</dd>
+  </dl>
+  <h3>Recording a microphone or instrument</h3>
+  <ol class="steps">
+    <li>In <b>Audio › Setup</b>, pick your <b>Input</b> and press <b>Apply</b>. The looper's little display shows its name and a level meter.</li>
+    <li>Set a track's source to <b>Input</b>, press <b>Rec</b>, play.</li>
+    <li>Turn <b>Monitor</b> up to hear the input through Drone Box (or down, if your sound card already lets you hear it).</li>
+  </ol>
+  <p class="ic tech"><b>TECHNICAL STUFF</b> Sound takes a moment to get out of your speakers and back in through the input. Drone Box measures that delay and moves input recordings earlier by it (the display shows <b>LATENCY</b>), so an overdub lines up with what you heard while you played it. If it's still a hair late or early, nudge <b>Offset</b>. Switch <b>Auto</b> off to set the whole delay yourself.</p>
+  <p class="ic warning"><b>WARNING</b> Loops live only while Drone Box is open: they aren't saved with patches, and changing the audio settings clears them. Press <b>Export</b> to save each loop as a WAV file in a folder of your choice, so they can go into any other music program.</p>
+</section>
+
 <section id="p9">
-  <h2><span class="pn">Part 9</span> Patches, or how not to lose that perfect sound</h2>
+  <h2><span class="pn">Part 11</span> Patches, or how not to lose that perfect sound</h2>
   <p>A <b>patch</b> is every setting on the panel, saved together, effects included. Drone Box <b>remembers</b> what you're doing as you go, so closing the window doesn't lose it.</p>
   <dl>
     <dt>The menu</dt><dd>Factory patches at the top, <b>Yours</b> underneath.</dd>
@@ -400,7 +471,7 @@ dl dd{margin:2px 0 0 18px}
 </section>
 
 <section id="p10">
-  <h2><span class="pn">Part 10</span> Recipes</h2>
+  <h2><span class="pn">Part 12</span> Recipes</h2>
   <div class="recipe"><h3>The instant om</h3>
     <p>Load <b>Tanpura Fifths</b>. Press Play. Close your eyes. That's it. That's the recipe. Some days, the best patch is the one somebody else made.</p></div>
   <div class="recipe"><h3>The beating heart</h3>
@@ -415,12 +486,16 @@ dl dd{margin:2px 0 0 18px}
     <ol><li>Load <b>Beating Sines</b> and press <b>FX</b>.</li><li>Slot 1: <b>Tape Delay</b>, Input <b>Keys</b>, Wow about 60%.</li><li>Slot 2: <b>Chorus</b>, Input <b>Keys</b>.</li><li>Play slow notes on the Keys. The drone stays pure; the melody sounds like a cassette left on a sunny dashboard. Nostalgia, on demand.</li></ol></div>
   <div class="recipe"><h3>The swirling cathedral</h3>
     <ol><li>Load <b>Dark Cathedral</b> and press <b>FX</b>.</li><li>Slot 1: <b>Phaser</b> on <b>Drone</b>, Rate as low as it goes.</li><li>Slot 2: <b>Tremolo</b> on <b>Mix</b>, Rate about 0.2 Hz, Stereo all the way up.</li><li>The whole building now slowly rotates. Architects hate this one trick.</li></ol></div>
+  <div class="recipe"><h3>The slow evolution</h3>
+    <ol><li>Load <b>Tanpura Fifths</b>. In the sequencer set <b>Time</b> to <b>Free</b> and the <b>Length</b> to 32 (that's about two minutes).</li><li>Press <b>Rec</b>, then <b>Play</b>.</li><li>Over the two minutes, slowly open the filter, change the root note once, and bring OSC 5 in with its level fader.</li><li>Press <b>Rec</b> to stop recording, and let it evolve by itself. Forever. You've made an installation. Apply for an arts grant.</li></ol></div>
+  <div class="recipe"><h3>The fading tapestry</h3>
+    <ol><li>Set the looper's <b>Sync</b> to <b>Free</b>, and every track's <b>Keep</b> to about 75%.</li><li>Record a 10-second loop of the drone on track 1, and an 11-second one on track 2 after changing the root note.</li><li>Overdub a few Keys phrases on track 3, set to <b>Half</b>.</li><li>Let the loops drift against each other while the overdubs slowly fade. Nothing ever repeats exactly. Neither do you.</li></ol></div>
   <div class="recipe"><h3>The Bagpiper's Revenge</h3>
     <p>If you have the <code>Highland-Bagpipes.dronebox.json</code> patch, <b>Import</b> it. Drones at 120 and 240 Hz, a Mono chanter on the Keys. Play the strips 1/1, 9/8, 5/4, 4/3, 3/2, 5/3, 7/4 and 2/1, and flick a quick 7/4 before each note for an authentic grace note. Add a <b>Drive</b> on the Keys for extra reedy menace. Neighbours may form a pipe band, or a mob.</p></div>
 </section>
 
 <section id="p11">
-  <h2><span class="pn">Part 11</span> When things go wrong</h2>
+  <h2><span class="pn">Part 13</span> When things go wrong</h2>
   <dl class="trouble">
     <dt>There's no sound.</dt><dd>Press <b>Play</b> (or <kbd>Space</kbd>). Check the footer: if it says the audio device isn't available, open <b>Setup</b> and pick your output (or "Default"). Check the <b>Volume</b> knob, your computer's volume, and that nothing is soloed (Solo silences everything else). Wait for the Swell: Fade In might be set to 30 seconds by a past version of you.</dd>
     <dt>It crackles or breaks up.</dt><dd>Open <b>Setup</b> and pick a bigger <b>Buffer</b>: a little more delay between touching and hearing, a lot more breathing room for your computer. Plug in your laptop, avoid Bluetooth headphones if you can, and try a lighter patch (fewer Keys voices, less Fold and FM, fewer effects).</dd>
@@ -429,7 +504,11 @@ dl dd{margin:2px 0 0 18px}
     <dt>The plates do nothing.</dt><dd>Is the drone playing? Plates shape the drone; only Space affects the Keys on their own. Also check you're pressing the plate, not the chips at its foot.</dd>
     <dt>A plate is stuck on.</dt><dd>You're in <b>Hold</b>. Tap the plate, or press <b>Clear</b>.</dd>
     <dt>A note won't stop.</dt><dd><b>Latch</b> is on. Press the strip again, or turn Latch off.</dd>
+    <dt>A knob keeps moving on its own.</dt><dd>The sequencer has a lane for it. Delete the lane (its <b>×</b>), record over it, or stop the sequencer.</dd>
     <dt>Some strips are dark and won't play.</dt><dd>They're outside the current <b>Scale</b>. Set the Scale to All 12.</dd>
+    <dt>The looper's Input does nothing.</dt><dd>Choose an input in <b>Audio › Setup</b> and press <b>Apply</b>; the looper's display shows its name, or why it couldn't open (it has to run at the same sample rate as the output). Then set the track's source to <b>Input</b>.</dd>
+    <dt>My overdubs are a little early or late.</dt><dd>Nudge the looper's <b>Offset</b>: later recordings land later. Bluetooth headphones add a lot of delay: use wired ones for recording.</dd>
+    <dt>My loops vanished.</dt><dd>Loops live only while Drone Box is open, and changing the audio settings clears them. <b>Export</b> them as WAVs to keep them.</dd>
     <dt>A window opened somewhere odd.</dt><dd>It opens where it was last time. If that was on a screen you've since unplugged, close it from the taskbar (or <b>Dock</b> it) and open it again. On Wayland the system places windows itself.</dd>
     <dt>Windows won't let me run it.</dt><dd>SmartScreen: <b>More info</b>, then <b>Run anyway</b>.</dd>
     <dt>The panel is tiny.</dt><dd>It scales to fit the window. Make the window bigger, or, in the Play view, turn some tabs off (<b>Controls</b> too) for bigger controls. Or pop the Keys out into their own window and make that as big as you like.</dd>
@@ -438,7 +517,7 @@ dl dd{margin:2px 0 0 18px}
 </section>
 
 <section id="p12">
-  <h2><span class="pn">Part 12</span> The Part of Tens</h2>
+  <h2><span class="pn">Part 14</span> The Part of Tens</h2>
   <h3>Ten things that are not bugs (honest)</h3>
   <ol class="tens">
     <li>The sound takes ages to arrive. That's the Swell. You set it. Probably.</li>
@@ -464,6 +543,7 @@ dl dd{margin:2px 0 0 18px}
     <li>Metallic FM on a Sunday morning. Church bells, but wrong.</li>
     <li>Six flangers in a row. All on Mix. Take off.</li>
     <li>Latching every Key across two octaves. All 25 of them. Then leaving.</li>
+    <li>Bonus round: four loops in Free sync, Keep at 100%, and a two-minute sequence on Chain. They'll never find the end.</li>
   </ol>
   <p class="ic warning"><b>WARNING</b> The publishers of this guide accept no responsibility for neighbourly relations. Use the Volume knob responsibly.</p>
 </section>
@@ -481,11 +561,14 @@ dl dd{margin:2px 0 0 18px}
     <dt>FM</dt><dd>Frequency modulation: wobbling one tone's pitch with another, very fast, to make bells and clangs.</dd>
     <dt>Just intonation</dt><dd>Tuning notes to simple ratios (3/2, 5/4…), for smooth, locked chords.</dd>
     <dt>Ladder filter</dt><dd>A warm, slightly gritty filter design made famous by classic analog synths.</dd>
+    <dt>Lane</dt><dd>One control's moves in a sequencer pattern, drawn as a line on the timeline.</dd>
     <dt>Latch</dt><dd>Keeps a note playing after you let go.</dd>
     <dt>Legato</dt><dd>Moving from note to note smoothly, without a gap.</dd>
+    <dt>Looper</dt><dd>Something that records a stretch of sound and plays it back in a loop, so you can play over yourself.</dd>
     <dt>LFO</dt><dd>Low-frequency oscillator: a slow, invisible hand that moves a control up and down for you.</dd>
     <dt>Look</dt><dd>How Drone Box's hardware is drawn: the knobs, keys, faders and frames. Separate from the colours, which you can mix and match.</dd>
     <dt>Oscillator</dt><dd>Something that makes a tone. Drone Box has six, plus four more for the Keys.</dd>
+    <dt>Overdub</dt><dd>Recording on top of a loop that's already playing.</dd>
     <dt>Patch</dt><dd>All the settings that make a sound, saved together. From the days when synths were wired up with patch cables.</dd>
     <dt>Phaser</dt><dd>A sweep made by shifting parts of the sound in time against the rest: swirly, soft, very 1970s.</dd>
     <dt>Resonance (Reso)</dt><dd>Makes a filter ring and whistle at its cutoff.</dd>

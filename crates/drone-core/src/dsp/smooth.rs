@@ -8,6 +8,13 @@ pub struct Smooth {
     coef: f64,
 }
 
+impl Default for Smooth {
+    /// At rest at 0.
+    fn default() -> Self {
+        Smooth::new(0.0)
+    }
+}
+
 impl Smooth {
     pub fn new(v: f64) -> Self {
         Smooth {

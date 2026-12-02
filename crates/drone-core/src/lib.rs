@@ -10,7 +10,11 @@ pub mod expr;
 pub mod fx;
 pub mod golden;
 pub mod keys;
+pub mod looper;
+pub mod params;
 pub mod patch;
+pub mod seq;
+pub mod transport;
 
 pub use engine::{Engine, Params};
 pub use patch::Patch;

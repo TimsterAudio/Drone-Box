@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **The sequencer** (the Play view's **Sequencer** tab), redesigned for the native app and played by the engine itself, sample-accurately, so it keeps time even with the window minimised. Eight patterns (A–H) of Keys notes and control lanes, up to 64 bars each, in Tempo (20–300 BPM) or Free time (seconds). Play, Rec, Chain (plays every pattern with something in it, in turn) and queued pattern changes (at the end of the bar). Recording writes the Keys notes you play (quantised) and the controls you move (touch automation: from where you take hold of a control to where you let go; a lane holds its control while it plays, and lets go while your hand is on it). The timeline shows the notes and lanes; click to add or delete notes, drag to move or lengthen them, draw lanes with the mouse (Shift to rub out), add a lane for any control from the **+ Lane** menu, and Copy, Paste and Clear patterns. Every knob, fader and switch that can move by itself can have a lane, including the effects and the Keys' controls. Saved with the patch (as `sequencer`; a patch's browser-version sequence is kept untouched).
+- **The looper** (the **Looper** tab): four tracks that record the synth or an audio input, play it back in a loop, overdub (with **Keep**: how much of the old sound each pass keeps, so layers can fade away), undo and redo the last overdub, play at **Half** speed or **Rev**ersed, with their own level and pan. Loops keep time with the first loop (**Master**), with the sequencer's bars (**Bars**), or run **Free**. Each track shows its waveform. **Export** writes each loop as a WAV file. Loops aren't saved with patches or between runs: export them.
+- **Audio input:** Audio › Setup has an **Input** for the looper. Recordings from it are moved earlier by the input's latency (measured, plus an **Offset** you can set), so they line up with what you heard; **Monitor** lets you hear the input directly.
+
 ## [0.7.0] — 2026-12-01
 
 From testing v0.6.0: an effects bank, more ways to play the Keys, and windows that remember where they were.

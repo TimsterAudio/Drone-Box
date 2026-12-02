@@ -11,20 +11,27 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `crates/drone-core/src/engine.rs` | The engine: `Params`, `Engine::set_params / play / stop / set_solo / set_reverb / set_expr / key_on / key_move / key_off / tick` |
 | `crates/drone-core/src/keys.rs` | The Keys synth: four voices (osc → drive → biquad / ladder → pressure → envelope → pan) and its LFO |
 | `crates/drone-core/src/fx.rs` | The effects bank: the six effects, their settings (`FX_KINDS`), checking a patch's `fx`, `FxParams` and `FxBank` |
+| `crates/drone-core/src/transport.rs` | The Transport: the clock the sequencer and the looper share (tempo or free time, bars) |
+| `crates/drone-core/src/params.rs` | The parameter registry: every control that can move by itself (stable id, panel name, range), with `get` / `set` on the patch and `apply` on `Params` |
+| `crates/drone-core/src/seq.rs` | The sequencer: the patch's `sequencer` (checking it, compiling it to `SeqData`) and the `Sequencer` the engine plays it with |
+| `crates/drone-core/src/looper.rs` | The looper: `LoopBuf` (shared two-layer audio), tracks, overdub and undo, sync, and a WAV writer |
 | `crates/drone-core/src/expr.rs` | The expression plates' offsets: their layout (`ExprVals`) and the browser's key names |
 | `crates/drone-core/src/dsp/` | Building blocks: wavetables and the oscillator, noise, biquad (Web Audio's formulas), ladder, LFO, delay line, convolver (the reverb), compressor (the limiter), `Smooth`, random generators |
 | `crates/drone-core/src/golden.rs` | Offline renders and their analysis, matching `browser/tests/golden.js` |
 | `crates/drone-core/tests/golden.rs` | The golden-render test, against `tests/golden.json` |
-| `src/audio.rs` | Sound out through cpal, the command queue, the reverb builder |
+| `src/audio.rs` | Sound out (and the looper's input) through cpal, the command queue, the garbage queue, shared state, the reverb builder |
 | `src/ui/app.rs` | The panel: state, saving, every section, the Save / Delete prompts and the Audio window |
 | `src/ui/controls.rs` | Knobs, faders and LED-key rows bound to patch values, with legends and readouts |
 | `src/ui/widgets.rs`, `theme.rs` | The panel hardware, looks and colours: re-exports of TAW-Panel's Box looks (`taw_panel::widgets`, `taw_panel::theme`), pinned to a commit in `Cargo.toml`. Change them in TAW-Panel, release a version there, then move the pin |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |
 | `src/ui/fxwin.rs` | The Effects window: the flowchart and the six slots |
+| `src/ui/seqloop.rs` | The panel's side of the sequencer and looper: sending, mirroring lanes onto the knobs, recording, loop buffers, the looper's settings |
+| `src/ui/seqview.rs`, `loopview.rs` | The Sequencer and Looper sections of the Play view |
 | `src/ui/perf.rs` | The Play view's Performance block: the plates and the Keys, their drawing, and mouse, touch and keyboard playing |
 
 **Pop-out windows** are egui immediate viewports (`DroneApp::popout`). egui's zoom is shared by every window, so a pop-out draws its section on a layer with its own transform (`Context::set_transform_layer`), scaled to fit the window; `perf::Space` maps window positions to design coordinates for gestures, and egui maps them for the knobs and menus. The Effects window works the same way (`DroneApp::fx_window`). Each window's place and size are saved (`WinRect`) in the window system's units, not egui's zoomed points, and applied only when the window opens: a builder that changed every frame would keep resizing it.
-| `browser/` | The browser version (fixes only) and its tests |
+
+The browser version (fixes only) and its tests are in `browser/`.
 
 ## Signal flow
 
@@ -58,6 +65,17 @@ keys  → [Keys and Both slots] ──┘                     └─ reverb ─�
 - **The Keys** join after the swell, so they sound with the drone stopped; they feed the delay and the reverb with the drone, and go straight to the mix. Each voice: wavetable → drive (Web Audio's waveshaper curve, tanh(4x)) → biquad and ladder, crossfaded → pressure → envelope; one Keys LFO moves every voice's pitch and filter, and the shared tremolo. A note takes a free voice or steals the oldest (gliding from where it was). The panel keeps the notes: which are held, latched or waiting for a voice, and which come back when one frees up, as the browser does; the engine reports which ids have voices (`Shared::key_voices`).
 - **The plates** don't change the patch: the panel works out every plate's offsets (`perf.rs`, the browser's `exprContrib`) and sends them as one `ExprVals`; the engine glides each offset with its own time constant and adds it to the drone's parameters (clamped to their ranges, as Web Audio does).
 
+### Sequencer and looper
+
+Both run **in the engine**, on the audio thread, sample by sample: they keep time whether or not the panel is drawing (a minimised window, a busy computer), and the same engine could later run inside a plug-in host. They share one clock, the **Transport** (`transport.rs`): beats at a tempo, or one a second in Free time, four to a bar. Later, a host's transport or MIDI clock can drive it from outside.
+
+- **The parameter registry** (`params.rs`) lists every control that can move by itself: an id that's saved in patches (`filter.cutoff`, `osc3.level`, `fx2.tape.time`), the name the panel reports when it's touched, its range, and how to read and write it in a `Patch` and how to apply it to `Params` (without allocating). A test checks the two paths agree for every parameter. Sequencer lanes use it now; plug-in automation and MIDI learn are meant to use the same list.
+- **The sequencer** (`seq.rs`): the panel compiles the patch's `sequencer` into `SeqData` (plain data) whenever it changes and sends it (`Cmd::Seq`); the old one comes back through the garbage queue. Each sample the `Sequencer` moves on by the Transport's step, starts and ends notes (they go straight into the Keys synth, with ids that have the top bit set, so they never clash with the panel's), and every 64 samples reads its lanes. A lane's value is applied over the panel's settings (`Engine::set_params` keeps the panel's as `base`, and while the sequencer plays re-applies the lanes on top), so a lane keeps hold of its control. A hand on a control sends `Cmd::SeqHold`, and the lane stands back for 0.4 s. On Stop, notes end and the controls stay where their lanes left them (the panel has already copied the values into the patch).
+- **The looper** (`looper.rs`): up to eight tracks (the panel shows four). Each records the synth (the mix after the effects, without the loops) or the audio input, and adds its loop before the master volume and limiter. A track's audio is a `LoopBuf`: two layers of stereo samples, stored as atomics so the panel can draw and export them while the engine plays. The panel allocates it (`Cmd::LoopBuffer`) the first time a track records; a cleared track's buffer comes back through the garbage queue. An overdub writes the old sound times the decay plus the new into the *other* layer, reading the part not yet reached from the current one; when it ends early, the rest is copied across 16 frames a sample; then the layers swap, so undo and redo are instant swaps back. Sync: **Master** (the first loop sets the length; later ones round to a multiple, a half or a quarter of it), **Bars** (start and end on the Transport's bar lines while it runs) or **Free**. Recordings from the input are moved earlier by the input's latency.
+- **The audio input** (`audio.rs`) is its own cpal stream on the output's host, at the output's sample rate; its callback pushes frames into a ring that the output callback reads one frame per frame (skipping ahead if the two devices' clocks drift apart). The latency recordings are moved by is the two streams' delays (from their timestamps) plus the frames waiting in the ring, plus an offset you can set.
+
+The panel's side (`seqloop.rs`): it mirrors the values the lanes hold (`Shared::lanes`) into the patch while the sequencer plays, so the knobs move; and while recording it writes what you touch into the current pattern (touch automation: from where you took hold of a control to where you are, a point every 40 ms at most, tidied when recording stops) and the Keys notes you play (quantised).
+
 ## Panel and engine
 
 The panel owns the `Patch`. Each frame it draws the controls (which change the patch), builds `Params::from_patch()` and sends `Cmd::Params` if anything changed. Loading a patch sends `Cmd::Params(.., true)`, so pitches jump instead of gliding while the drone is stopped, and clears Solo.
@@ -70,11 +88,13 @@ The callback copies its output into a third queue for the Monitor, and raises th
 
 The same JSON as the browser version (see `browser/docs/ARCHITECTURE.md`, "Patch format"). `Patch::from_value()` follows the browser's `normalize()` exactly: it merges whatever comes in onto `default_value()` field by field, only where the type matches, checks sequencer patterns with `clean_pattern()` and clamps Keys tuning. So patches from any browser version, partial files and damaged files all load.
 
-`fx` (the effects bank) is native only: `fx::normalize()` checks it (unknown effects become empty slots, settings are clamped, missing ones take their defaults), and the browser version ignores it. The engine's `Params` take what they need from `keys` (`KeysParams`) and `fx` (`FxParams`); octave, scale and tuning only change the pitches the panel sends. `seq` isn't played yet (step 3), but it's checked, kept and saved, so a patch makes the round trip between the browser and native versions without losing anything.
+`sequencer` (the native sequencer, 0.8) is native only, like `fx`: `seq::normalize()` checks it (eight patterns; notes and points clamped and sorted; lanes for parameters this version doesn't know are kept). The browser version's own `seq` stays as it was loaded and is saved back untouched, so nothing is lost either way; it isn't played natively.
+
+`fx` (the effects bank) is native only: `fx::normalize()` checks it (unknown effects become empty slots, settings are clamped, missing ones take their defaults), and the browser version ignores it. The engine's `Params` take what they need from `keys` (`KeysParams`) and `fx` (`FxParams`); octave, scale and tuning only change the pitches the panel sends (and the sequencer's, which the engine works out the same way from `Params::key_hz`).
 
 ## Saving
 
-eframe's storage (`app.ron` in the user's data folder: `~/.local/share/drone-box` on Linux, `%APPDATA%\drone-box` on Windows) holds `Saved`: the panel and knob styles, the audio settings, the patch on the panel, your saved patches (as patch JSON) and the menu's selection. Export and Import write and read `.dronebox.json` files; dropping a file on the window, or passing it on the command line, imports it.
+eframe's storage (`app.ron` in the user's data folder: `~/.local/share/drone-box` on Linux, `%APPDATA%\drone-box` on Windows) holds `Saved`: the panel and knob styles, the audio settings (output and the looper's input), the looper's settings, the patch on the panel, your saved patches (as patch JSON) and the menu's selection. Export and Import write and read `.dronebox.json` files; dropping a file on the window, or passing it on the command line, imports it.
 
 ## Testing
 

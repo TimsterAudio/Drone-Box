@@ -159,6 +159,8 @@ pub struct Patch {
     pub seq: Value,
     /// The effects bank (native 0.7; the browser version doesn't have it). See `fx`.
     pub fx: Value,
+    /// The native sequencer (0.8; the browser's own is `seq`, kept as it was). See `crate::seq`.
+    pub sequencer: Value,
 }
 
 impl Default for Patch {
@@ -217,7 +219,8 @@ pub fn default_value() -> Value {
         "expr": {"release": "spring", "attack": 0.3, "ret": 1.5, "swell": true, "plates": plates},
         "seq": {"mode": "tempo", "bpm": 80, "chain": false, "quant": "16", "pat": 0,
                 "patterns": (0..4).map(|_| json!({"len": 16, "notes": [], "lanes": {}})).collect::<Vec<_>>()},
-        "fx": crate::fx::default_value()
+        "fx": crate::fx::default_value(),
+        "sequencer": crate::seq::default_value()
     })
 }
 
@@ -374,6 +377,7 @@ pub fn normalize_value(p: &Value) -> Value {
         }
     }
     d["fx"] = crate::fx::normalize(&p["fx"]);
+    d["sequencer"] = crate::seq::normalize(&p["sequencer"]);
     if let Some(tune) = p["keys"]["tune"].as_array() {
         d["keys"]["tune"] = (0..NUM_KEYS)
             .map(|i| {

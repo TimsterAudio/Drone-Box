@@ -91,13 +91,15 @@ pub struct WinRect {
 }
 
 impl WinRect {
-    /// A new window's builder, at the remembered place and size (or `size` for the first time).
-    pub fn apply(r: Option<WinRect>, b: egui::ViewportBuilder, size: Vec2) -> egui::ViewportBuilder {
+    /// A new window's builder, at the remembered place and size (or `size` for the first time). egui
+    /// scales a builder's size and place by the panel's `zoom`, so they're divided by it here.
+    pub fn apply(r: Option<WinRect>, b: egui::ViewportBuilder, size: Vec2, zoom: f32) -> egui::ViewportBuilder {
+        let z = zoom.max(0.1);
         match r {
             Some(r) => {
-                let b = b.with_inner_size(Vec2::new(r.w, r.h));
+                let b = b.with_inner_size(Vec2::new(r.w, r.h) / z);
                 match (r.x, r.y) {
-                    (Some(x), Some(y)) => b.with_position(Pos2::new(x, y)),
+                    (Some(x), Some(y)) => b.with_position(Pos2::new(x, y) / z),
                     _ => b,
                 }
             }
@@ -105,23 +107,26 @@ impl WinRect {
         }
     }
 
-    /// The window this viewport is in now, if it's showing normally (not minimized or full screen). In
-    /// the window system's units, as a builder takes them: egui's points here include the panel's zoom.
+    /// The window this viewport is in now, if it's showing normally (not minimized or full screen), in
+    /// the window system's units, as a builder takes them. egui's points here are scaled by this
+    /// window's own pixels-per-point (which includes the panel's zoom), so they're converted back with
+    /// the scale this very input was measured in.
     pub fn current(ctx: &egui::Context) -> Option<WinRect> {
-        let z = ctx.zoom_factor();
         ctx.input(|i| {
             let v = i.viewport();
             if v.minimized == Some(true) || v.fullscreen == Some(true) {
                 return None;
             }
+            let native = v.native_pixels_per_point.unwrap_or(1.0).max(0.1);
+            let k = i.pixels_per_point / native;
             let inner = v.inner_rect?;
             let outer = v.outer_rect;
             // Whole units, so tiny rounding differences don't count as a move.
             Some(WinRect {
-                x: outer.map(|o| (o.min.x * z).round()),
-                y: outer.map(|o| (o.min.y * z).round()),
-                w: (inner.width() * z).round(),
-                h: (inner.height() * z).round(),
+                x: outer.map(|o| (o.min.x * k).round()),
+                y: outer.map(|o| (o.min.y * k).round()),
+                w: (inner.width() * k).round(),
+                h: (inner.height() * k).round(),
             })
         })
     }
@@ -1792,7 +1797,7 @@ impl DroneApp {
             .with_title("Effects · Drone Box")
             .with_app_id("drone-box");
         let at = WinRect::opening(&mut self.open_at[2], self.s.win_fx);
-        let builder = WinRect::apply(at, builder, design * 0.8)
+        let builder = WinRect::apply(at, builder, design * 0.8, ctx.zoom_factor())
             .with_min_inner_size(design * 0.4)
             .with_icon(crate::icon::icon());
         ctx.show_viewport_immediate(id, builder, |ui, _class| {
@@ -1847,7 +1852,7 @@ impl DroneApp {
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} · Drone Box", which.title()))
             .with_app_id("drone-box");
-        let builder = WinRect::apply(remembered, builder, design * 0.75)
+        let builder = WinRect::apply(remembered, builder, design * 0.75, ctx.zoom_factor())
             .with_min_inner_size(design * 0.3)
             .with_icon(crate::icon::icon())
             .with_window_level(if pin {

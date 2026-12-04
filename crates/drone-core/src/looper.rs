@@ -23,6 +23,8 @@ pub const MAX_TRACKS: usize = 8;
 pub const TRACKS: usize = 4;
 /// Frames copied each sample when an overdub that ended early is filled in.
 const COPY_PER_SAMPLE: usize = 16;
+/// The crossfade at a loop's seam, and the ramp in and out of an overdub, in seconds.
+const XFADE: f64 = 0.01;
 
 /// A track's audio: two layers of interleaved stereo frames.
 pub struct LoopBuf {
@@ -205,6 +207,12 @@ struct Track {
     target: usize,
     /// Fades the track in and out (play, stop), so nothing clicks.
     gain: Smooth,
+    /// Ramps an overdub in and out (punch in and out without a click).
+    od_g: Smooth,
+    /// An overdub that has been ended but is still ramping out.
+    od_ending: bool,
+    /// Cleared while it played: it fades out, then empties.
+    clearing: bool,
     level: Smooth,
     pan: Smooth,
 }
@@ -230,9 +238,14 @@ impl Track {
         d < self.od_count
     }
 
+    /// Writing an overdub (or ramping one out).
+    fn overdubbing(&self) -> bool {
+        self.state == State::Overdub || self.od_ending
+    }
+
     #[inline]
     fn read(&self, buf: &LoopBuf, i: usize) -> [f32; 2] {
-        if (self.state == State::Overdub || self.copying) && self.in_span(i) {
+        if (self.overdubbing() || self.copying) && self.in_span(i) {
             buf.get(1 - self.cur, i)
         } else {
             buf.get(self.cur, i)
@@ -250,10 +263,15 @@ impl Track {
 
 pub struct Looper {
     rate: f64,
+    /// The seam crossfade and overdub ramp, in frames.
+    xf: usize,
     tracks: Vec<Track>,
     pub params: LooperParams,
     /// The length every loop is measured against (Master sync), once there is one.
     master: Option<usize>,
+    /// Buffers of tracks that finished clearing, waiting to go back to be freed (room for every
+    /// track, made up front, so pushing never allocates).
+    freed: Vec<Arc<LoopBuf>>,
 }
 
 impl Looper {
@@ -261,6 +279,7 @@ impl Looper {
     pub fn new(rate: f64) -> Looper {
         Looper {
             rate,
+            xf: (XFADE * rate) as usize,
             tracks: (0..MAX_TRACKS)
                 .map(|_| Track {
                     gain: Smooth::new(0.0),
@@ -271,6 +290,7 @@ impl Looper {
                 .collect(),
             params: LooperParams::default(),
             master: None,
+            freed: Vec::with_capacity(MAX_TRACKS),
         }
     }
 
@@ -300,7 +320,7 @@ impl Looper {
             pos: t.pos as usize,
             layer: t.cur,
             recorded: t.rec_n,
-            can_undo: t.alt && !t.copying && t.state != State::Overdub,
+            can_undo: t.alt && !t.copying && !t.overdubbing(),
         }
     }
 
@@ -326,6 +346,9 @@ impl Looper {
         };
         let master = self.master;
         let t = self.tracks.get_mut(track)?;
+        if t.clearing {
+            return None; // it empties in a moment; nothing else to do with it
+        }
         match (a, t.state) {
             (Action::Record, State::Empty) if t.buf.is_some() => {
                 t.rec_n = 0;
@@ -351,8 +374,10 @@ impl Looper {
                 t.target = t.target.min(cap.saturating_sub(latency)).max(1);
                 t.state = State::Closing;
             }
-            (Action::Record, State::Playing | State::Stopped) if !t.copying => {
+            (Action::Record, State::Playing | State::Stopped) if !t.copying && !t.od_ending => {
                 t.state = State::Overdub;
+                t.od_g.jump(0.0);
+                t.od_g.set(1.0, XFADE / 4.0, self.rate);
                 t.gain.set(1.0, 0.005, self.rate);
                 let len = t.len.max(1);
                 t.od_start = (t.pos as usize % len + len - latency % len) % len;
@@ -361,12 +386,10 @@ impl Looper {
                 t.alt = false;
             }
             (Action::Record, State::Overdub) => {
+                // Ramp out; the overdub ends (and the layers swap) once it's silent.
                 t.state = State::Playing;
-                if t.od_count >= t.len {
-                    t.swap_in();
-                } else {
-                    t.copying = true;
-                }
+                t.od_ending = true;
+                t.od_g.set(0.0, XFADE / 4.0, self.rate);
             }
             (Action::PlayStop, State::Playing) => {
                 t.state = State::Stopped;
@@ -384,17 +407,21 @@ impl Looper {
                 t.gain.set(1.0, 0.005, self.rate);
             }
             (Action::PlayStop, State::Overdub) => {
-                // End the overdub and stop.
+                // End the overdub (ramping out) and stop.
                 t.state = State::Stopped;
-                if t.od_count >= t.len {
-                    t.swap_in();
-                } else {
-                    t.copying = true;
-                }
+                t.od_ending = true;
+                t.od_g.set(0.0, XFADE / 4.0, self.rate);
                 t.gain.set(0.0, 0.005, self.rate);
             }
-            (Action::Undo, State::Playing | State::Stopped) if t.alt && !t.copying => {
+            (Action::Undo, State::Playing | State::Stopped) if t.alt && !t.copying && !t.od_ending => {
                 t.cur = 1 - t.cur;
+            }
+            (Action::Clear, State::Playing | State::Overdub) if t.gain.v > 1e-4 => {
+                // Fade out first; it empties once it's silent (in `tick`).
+                t.state = State::Stopped;
+                t.od_ending = false;
+                t.clearing = true;
+                t.gain.set(0.0, 0.005, self.rate);
             }
             (Action::Clear, _) => {
                 let buf = t.buf.take();
@@ -421,11 +448,24 @@ impl Looper {
         let mut out = [input[0] * self.params.monitor, input[1] * self.params.monitor];
         let on_bar = transport.on_bar();
         let latency = self.params.latency;
+        let xf = self.xf;
         for (k, t) in self.tracks.iter_mut().enumerate() {
             let tp = self.params.tracks[k];
             let src = if tp.input { input } else { synth };
             let src = [src[0] as f32, src[1] as f32];
             let lat = if tp.input { latency } else { 0 };
+            if t.clearing && t.gain.v < 1e-5 {
+                if let Some(b) = t.buf.take() {
+                    self.freed.push(b);
+                }
+                *t = Track {
+                    gain: Smooth::new(0.0),
+                    level: t.level,
+                    pan: t.pan,
+                    ..Default::default()
+                };
+                continue;
+            }
             let Some(buf) = t.buf.clone() else { continue };
             match t.state {
                 State::Empty => continue,
@@ -440,14 +480,18 @@ impl Looper {
                 }
                 t.rec_n += 1;
                 let full = t.rec_n >= buf.frames();
-                let done = t.state == State::Closing && t.rec_n >= t.target + lat;
+                // Record on past the end for the seam's crossfade.
+                let done = t.state == State::Closing && t.rec_n >= t.target + lat + xf;
                 if t.state == State::Recording && full {
                     t.target = buf.frames().saturating_sub(lat).max(1);
                     t.state = State::Closing;
                 }
                 if done || (t.state == State::Closing && full) {
                     t.len = t.target.max(1);
-                    t.pos = (lat % t.len) as f64;
+                    let past = (t.rec_n - lat.min(t.rec_n)).saturating_sub(t.len);
+                    seam(&buf, t.cur, t.len, past, xf);
+                    // Carry on from now: the loop's start was when recording began.
+                    t.pos = (t.rec_n % t.len) as f64;
                     t.state = State::Playing;
                     t.gain.jump(1.0);
                     if self.master.is_none() {
@@ -475,14 +519,25 @@ impl Looper {
             }
             let i = (t.pos as usize).min(t.len - 1);
             // Overdub: the old sound, faded by the decay, plus the new, into the other layer.
-            if t.state == State::Overdub {
+            if t.overdubbing() {
                 let w = (i + t.len - lat % t.len) % t.len;
                 let old = t.read(&buf, w);
                 let d = tp.decay.clamp(0.0, 1.0) as f32;
-                buf.set(1 - t.cur, w, [old[0] * d + src[0], old[1] * d + src[1]]);
+                // The new sound and the fade of the old ramp in and out together.
+                let g = t.od_g.step() as f32;
+                let keep = 1.0 - g * (1.0 - d);
+                buf.set(1 - t.cur, w, [old[0] * keep + src[0] * g, old[1] * keep + src[1] * g]);
                 // The span grows as the overdub reaches new frames (at half speed, every other sample).
                 if t.od_count < t.len && w == t.span_at(t.od_count) {
                     t.od_count += 1;
+                }
+                if t.od_ending && t.od_g.v < 1e-4 {
+                    t.od_ending = false;
+                    if t.od_count >= t.len {
+                        t.swap_in();
+                    } else {
+                        t.copying = true;
+                    }
                 }
             }
             // Play, gliding between frames at half speed.
@@ -512,9 +567,43 @@ impl Looper {
         out
     }
 
+    /// A buffer from a track that has finished clearing, to be freed off the audio thread.
+    pub fn take_freed(&mut self) -> Option<Arc<LoopBuf>> {
+        if self.tracks.iter().all(|t| t.len == 0 && t.buf.is_none()) {
+            self.master = None;
+        }
+        self.freed.pop()
+    }
+
     /// Hand back every buffer (the engine is being dropped or reset): none is freed on the audio thread.
     pub fn take_buffers(&mut self) -> impl Iterator<Item = Arc<LoopBuf>> + '_ {
         self.tracks.iter_mut().filter_map(|t| t.buf.take())
+    }
+}
+
+/// Join a first take's end to its start: crossfade the sound recorded just past the end (`past`
+/// frames of it) into the loop's first frames, so the end runs on into the start. Without enough
+/// sound past the end (the buffer filled), fade both ends in and out instead.
+fn seam(buf: &LoopBuf, layer: usize, len: usize, past: usize, xf: usize) {
+    let n = xf.min(len / 4);
+    if n == 0 {
+        return;
+    }
+    if past >= n && len + n <= buf.frames() {
+        for i in 0..n {
+            let t = (i as f32 + 0.5) / n as f32;
+            let (a, b) = (buf.get(layer, i), buf.get(layer, len + i));
+            buf.set(layer, i, [a[0] * t + b[0] * (1.0 - t), a[1] * t + b[1] * (1.0 - t)]);
+        }
+    } else {
+        for i in 0..n {
+            let t = (i as f32 + 0.5) / n as f32;
+            let a = buf.get(layer, i);
+            buf.set(layer, i, [a[0] * t, a[1] * t]);
+            let j = len - 1 - i;
+            let b = buf.get(layer, j);
+            buf.set(layer, j, [b[0] * t, b[1] * t]);
+        }
     }
 }
 
@@ -587,6 +676,13 @@ mod tests {
             .collect()
     }
 
+    /// Close a first take: press, and run on through the seam's crossfade tail.
+    fn close(l: &mut Looper, tr: &mut Transport, k: usize, v: f64) {
+        l.action(k, Action::Record, tr);
+        let n = l.xf + 1;
+        run(l, tr, n, |_| v);
+    }
+
     #[test]
     fn records_and_plays_a_loop() {
         let mut l = looper(Sync::Free);
@@ -595,15 +691,38 @@ mod tests {
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 100, |k| k as f64 / 100.0);
         l.action(0, Action::Record, &tr);
-        run(&mut l, &mut tr, 1, |_| 9.0);
+        let n = l.xf + 1;
+        run(&mut l, &mut tr, n, |k| (100 + k) as f64 / 100.0);
         assert_eq!(l.status(0).state, State::Playing);
         assert_eq!(l.status(0).len, 100);
-        // It plays back what it recorded, twice over, and records nothing more.
+        // It plays back what it recorded (past the seam's crossfade), and records nothing more.
+        let p0 = l.status(0).pos;
         let out = run(&mut l, &mut tr, 200, |_| 9.0);
-        for k in [0usize, 37, 99, 137] {
-            let want = (k % 100) as f64 / 100.0;
-            assert!((out[k] - want).abs() < 1e-3, "frame {k}: {} vs {want}", out[k]);
+        for (k, o) in out.iter().enumerate() {
+            let idx = (p0 + k) % 100;
+            if idx >= l.xf {
+                assert!((o - idx as f64 / 100.0).abs() < 1e-3, "frame {k}: {o} vs {idx}");
+            }
         }
+    }
+
+    #[test]
+    fn the_seam_runs_on_without_a_jump() {
+        let mut l = looper(Sync::Free);
+        let mut tr = Transport::new(RATE);
+        l.set_buffer(0, LoopBuf::new(5000));
+        // A sine whose period doesn't fit the loop: cut plainly, the seam would jump.
+        let sine = |k: usize| (k as f64 * 0.11).sin() * 0.5;
+        l.action(0, Action::Record, &tr);
+        run(&mut l, &mut tr, 300, sine);
+        l.action(0, Action::Record, &tr);
+        let n = l.xf + 1;
+        run(&mut l, &mut tr, n, |k| sine(300 + k));
+        let buf = l.tracks[0].buf.clone().unwrap();
+        let len = l.status(0).len;
+        let step = |i: usize| (buf.get(0, (i + 1) % len)[0] - buf.get(0, i)[0]).abs();
+        let biggest = (0..len - 1).map(step).fold(0.0f32, f32::max);
+        assert!(step(len - 1) <= biggest * 1.2, "seam {} vs {}", step(len - 1), biggest);
     }
 
     #[test]
@@ -619,8 +738,7 @@ mod tests {
         }
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 1000, |_| 0.1);
-        l.action(0, Action::Record, &tr);
-        run(&mut l, &mut tr, 1, |_| 0.0);
+        close(&mut l, &mut tr, 0, 0.1);
         l.action(1, Action::Record, &tr);
         run(&mut l, &mut tr, 1800, |_| 0.2);
         l.action(1, Action::Record, &tr);
@@ -661,12 +779,12 @@ mod tests {
         l.set_params(&p);
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 100, |_| 0.4);
-        l.action(0, Action::Record, &tr);
-        run(&mut l, &mut tr, 1, |_| 0.0);
+        close(&mut l, &mut tr, 0, 0.4);
         // Overdub one whole pass of 0.2 over 0.4 at decay 0.5: 0.4 · 0.5 + 0.2 = 0.4.
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 100, |_| 0.2);
         l.action(0, Action::Record, &tr);
+        run(&mut l, &mut tr, 40, |_| 0.2);
         let before_undo = l.status(0);
         assert!(before_undo.can_undo);
         let buf = l.tracks[0].buf.clone().unwrap();
@@ -676,16 +794,13 @@ mod tests {
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 50, |_| 0.3);
         l.action(0, Action::Record, &tr);
-        run(&mut l, &mut tr, 50, |_| 0.0);
-        assert!(!l.tracks[0].copying, "filled in within 50 samples");
+        run(&mut l, &mut tr, 60, |_| 0.3);
+        assert!(!l.tracks[0].copying, "filled in within 60 samples");
         let cur2 = l.status(0).layer;
-        let changed = (0..100).filter(|&i| (buf.get(cur2, i)[0] - 0.5).abs() < 1e-6).count();
-        let kept = (0..100).filter(|&i| (buf.get(cur2, i)[0] - 0.4).abs() < 1e-6).count();
-        assert_eq!(
-            (changed, kept),
-            (50, 50),
-            "half overdubbed (0.4 · 0.5 + 0.3), half kept"
-        );
+        let changed = (0..100).filter(|&i| (buf.get(cur2, i)[0] - 0.5).abs() < 1e-3).count();
+        let kept = (0..100).filter(|&i| (buf.get(cur2, i)[0] - 0.4).abs() < 1e-3).count();
+        // Half overdubbed (0.4 · 0.5 + 0.3), half kept, with the ramps in and out between.
+        assert!(changed >= 35 && kept >= 35 && changed + kept >= 75, "{changed} {kept}");
         // Undo brings back the loop before that overdub, and redo the overdub again.
         l.action(0, Action::Undo, &tr);
         assert_eq!(l.status(0).layer, cur);
@@ -703,14 +818,32 @@ mod tests {
     }
 
     #[test]
+    fn clearing_while_playing_fades_out_first() {
+        let mut l = looper(Sync::Free);
+        let mut tr = Transport::new(RATE);
+        l.set_buffer(0, LoopBuf::new(5000));
+        l.action(0, Action::Record, &tr);
+        run(&mut l, &mut tr, 100, |_| 0.5);
+        close(&mut l, &mut tr, 0, 0.5);
+        assert!(l.action(0, Action::Clear, &tr).is_none(), "not at once");
+        let out = run(&mut l, &mut tr, 60, |_| 0.0);
+        assert!(
+            out[0] > 0.3 && out.windows(2).all(|w| w[1] <= w[0] + 1e-9),
+            "a fade, not a cut"
+        );
+        assert_eq!(l.status(0).state, State::Empty);
+        assert!(l.take_freed().is_some());
+        assert_eq!(l.master_len(), None);
+    }
+
+    #[test]
     fn half_speed_and_reverse() {
         let mut l = looper(Sync::Free);
         let mut tr = Transport::new(RATE);
         l.set_buffer(0, LoopBuf::new(5000));
         l.action(0, Action::Record, &tr);
         run(&mut l, &mut tr, 100, |k| k as f64);
-        l.action(0, Action::Record, &tr);
-        run(&mut l, &mut tr, 1, |_| 0.0);
+        close(&mut l, &mut tr, 0, 0.0);
         let mut p = l.params;
         p.tracks[0].half = true;
         l.set_params(&p);

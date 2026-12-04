@@ -613,6 +613,11 @@ impl Engine {
         self.looper.action(track, a, &self.transport)
     }
 
+    /// A cleared track's buffer, once it has faded out: free it off the audio thread.
+    pub fn loop_take_freed(&mut self) -> Option<Arc<LoopBuf>> {
+        self.looper.take_freed()
+    }
+
     pub fn loop_status(&self, track: usize) -> looper::Status {
         self.looper.status(track)
     }

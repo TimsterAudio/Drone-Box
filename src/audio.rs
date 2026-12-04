@@ -622,6 +622,9 @@ where
                     let _ = scope.push(r);
                 }
             }
+            while let Some(b) = engine.loop_take_freed() {
+                give_back(&mut garbage, Garbage::Loop(b));
+            }
             shared.raise_peak(0, pl);
             shared.raise_peak(1, pr);
             shared.sounding.store(engine.sounding(), Relaxed);

@@ -308,7 +308,7 @@ impl KeysUi {
 
     fn note_on(&mut self, st: &Note, out: &mut Sink) {
         if st.tune.is_none() {
-            out.log.push(super::seqloop::NoteLog::On(st.id, st.idx, st.p));
+            out.log.push(super::seqloop::NoteLog::On(st.id, st.idx, st.p, st.hz));
         }
         self.active.insert(
             st.id,
@@ -347,6 +347,7 @@ impl KeysUi {
             hz: Some(st.hz),
             p: st.p,
         });
+        out.log.push(super::seqloop::NoteLog::Move(st.id, st.hz, st.p));
     }
 
     fn note_off(&mut self, id: u32, out: &mut Sink) {

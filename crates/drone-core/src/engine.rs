@@ -649,8 +649,20 @@ impl Engine {
                     self.key_on(id, hz, v);
                 }
                 seq::Event::NoteOff(id) => self.key_off(id),
+                seq::Event::NoteMove { id, pos, oct, cents, v } => {
+                    let hz = self.p.key_hz(pos as usize, oct) * 2f64.powf(cents / 1200.0);
+                    self.key_move(id, Some(hz), v);
+                }
                 seq::Event::Param(i, v) => {
-                    crate::params::all()[i].apply(&mut eff, v);
+                    let d = &crate::params::all()[i];
+                    if d.target == crate::params::Target::DronePlay {
+                        if v >= 0.5 {
+                            self.play();
+                        } else {
+                            self.stop();
+                        }
+                    }
+                    d.apply(&mut eff, v);
                     self.auto[i] = v;
                     moved = true;
                 }
@@ -1100,6 +1112,22 @@ mod tests {
         assert!(peak(&mut e, 0.2) < 1e-3);
         e.set_params(&base, false);
         assert_eq!(e.p.volume, 0.05);
+    }
+
+    #[test]
+    fn the_sequencer_starts_and_stops_the_drone() {
+        let p = factory().pop().unwrap();
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4,
+            "lanes": {"drone.play": [[0, 0], [1, 1], [3, 0]]}}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_play();
+        peak(&mut e, 0.4); // beat 0.8
+        assert!(!e.running());
+        peak(&mut e, 0.2); // beat 1.2
+        assert!(e.running());
+        peak(&mut e, 1.0); // beat 3.2
+        assert!(!e.running());
     }
 
     #[test]

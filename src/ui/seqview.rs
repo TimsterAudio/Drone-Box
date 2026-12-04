@@ -2,7 +2,7 @@
 //! timeline (notes and lanes) as an LED screen on the right.
 
 use super::controls::*;
-use super::seqloop::{quant, SeqLoop};
+use super::seqloop::{quant, set_len, SeqLoop};
 use super::theme::*;
 use super::widgets::{self, lcd_combo};
 use crate::audio::{Cmd, Running};
@@ -51,6 +51,15 @@ pub fn draw(
     let th = cx.th;
     let (playing, play_pat, pos, queued) = audio.as_ref().map_or((false, 0, 0.0, None), |a| a.shared.seq());
     let mut cmds: Vec<Cmd> = Vec::new();
+    if let Some(len) = sl.take(patch, playing, play_pat, pos) {
+        let free = patch.sequencer["time"].as_str() == Some("free");
+        let what = if free {
+            format!("{} s", len)
+        } else {
+            format!("{} bars", len / 4.0)
+        };
+        cx.touch_lcd("Sequencer take", &what);
+    }
     let sq = &mut patch.sequencer;
     let chosen = sq["pattern"].as_u64().unwrap_or(0) as usize;
     // While it plays, the pattern on screen is the one playing.
@@ -144,7 +153,17 @@ pub fn draw(
         sq["bpm"] = json!(bpm.round());
     }
     let len = sq["patterns"][cur]["len"].as_f64().unwrap_or(16.0);
-    let mut b = BARS.iter().position(|b| (b * 4.0 - len).abs() < 1e-6).unwrap_or(3);
+    // A take's length needn't be one of the steps: show it as it is until the knob moves.
+    let exact = BARS.iter().position(|b| (b * 4.0 - len).abs() < 1e-6);
+    let mut b = exact.unwrap_or_else(|| BARS.iter().position(|b| b * 4.0 >= len).unwrap_or(BARS.len() - 1));
+    let shown = b;
+    let bars_of = move |k: usize| {
+        if exact.is_none() && k == shown {
+            len / 4.0
+        } else {
+            BARS[k]
+        }
+    };
     if cx.knob_steps(
         320.0,
         y + 116.0,
@@ -157,20 +176,34 @@ pub fn draw(
         None,
         &|k| {
             if free {
-                format!("{} s", BARS[k] * 4.0)
+                format!("{} s", bars_of(k) * 4.0)
             } else {
-                format!("{} bars", BARS[k])
+                format!("{} bars", bars_of(k))
             }
         },
         &|k| {
             if free {
-                format!("{}S", BARS[k] * 4.0)
+                format!("{}S", bars_of(k) * 4.0)
             } else {
-                format!("{}", BARS[k])
+                format!("{}", bars_of(k))
             }
         },
     ) {
         set_len(&mut sq["patterns"][cur], BARS[b] * 4.0);
+    }
+
+    // Take: a recording runs on as one long performance, rather than round the pattern.
+    if cx.key(
+        404.0,
+        y + 120.0,
+        34.0,
+        th.keys.yellow,
+        Some(sl.take),
+        "Take",
+        "seq-take",
+    ) {
+        sl.take = !sl.take;
+        cx.touch_lcd("Sequencer take", if sl.take { "ON" } else { "OFF" });
     }
 
     // Row 3: Quantise.
@@ -229,21 +262,6 @@ pub fn draw(
 }
 
 /// Change a pattern's length, dropping notes and points beyond it.
-fn set_len(p: &mut Value, len: f64) {
-    p["len"] = json!(len);
-    if let Some(n) = p["notes"].as_array_mut() {
-        n.retain(|n| n["t"].as_f64().unwrap_or(0.0) < len);
-    }
-    if let Some(lanes) = p["lanes"].as_object_mut() {
-        for pts in lanes.values_mut() {
-            if let Some(a) = pts.as_array_mut() {
-                a.retain(|q| q[0].as_f64().unwrap_or(0.0) <= len);
-            }
-        }
-        lanes.retain(|_, v| v.as_array().is_some_and(|a| !a.is_empty()));
-    }
-}
-
 /// Snap a beat to the quantise grid (or to a 1/16 when it's off, for clicks).
 fn snap(t: f64, q: f64) -> f64 {
     let q = if q > 0.0 { q } else { 0.25 };

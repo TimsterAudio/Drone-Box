@@ -11,7 +11,9 @@
 //! ```
 //!
 //! Times and lengths are in beats (in Free time a beat is a second). A note's `pos` is a Keys position
-//! (0–24: the 13 intervals, then the 12 above) and `oct` extra octaves; `v` is its pressure. Lanes are
+//! (0–24: the 13 intervals, then the 12 above) and `oct` extra octaves; `v` is its pressure. A note can
+//! carry `m`, what the hand did while holding it: `[[beats in, cents from its pitch, pressure], …]`
+//! (slides and pressing harder or softer). Lanes are
 //! keyed by parameter id (`crate::params`); a lane glides between its points (holds, for discrete
 //! controls), and before its first point it holds its last (patterns loop).
 //!
@@ -22,10 +24,12 @@ use crate::params::{self, ParamDef};
 use serde_json::{json, Map, Value};
 
 pub const NUM_PATTERNS: usize = 8;
-/// The longest pattern, in beats (64 bars).
-pub const MAX_LEN: f64 = 256.0;
+/// The longest pattern, in beats (256 bars: a long take).
+pub const MAX_LEN: f64 = 1024.0;
 const MAX_NOTES: usize = 4096;
 const MAX_POINTS: usize = 20_000;
+/// The most moves one note keeps.
+pub const MAX_MOVES: usize = 1024;
 /// Quantise grids: (id, name, beats; 0 for off).
 pub const QUANTS: [(&str, &str, f64); 5] = [
     ("off", "Off", 0.0),
@@ -86,13 +90,45 @@ fn clean_pattern(p: &Value) -> Value {
         if !(0.0..len).contains(&t) {
             continue;
         }
-        notes.push(json!({
+        let d = num(&n["d"], 0.25).clamp(0.01, len);
+        let mut note = json!({
             "t": (t * 1e4).round() / 1e4,
-            "d": round4(num(&n["d"], 0.25).clamp(0.01, len)),
+            "d": round4(d),
             "pos": (num(&n["pos"], 0.0).round() as i64).clamp(0, 24),
             "oct": (num(&n["oct"], 0.0).round() as i64).clamp(-3, 3),
             "v": round4(num(&n["v"], 0.8).clamp(0.0, 1.0)),
-        }));
+        });
+        let mut moves: Vec<[f64; 3]> = n["m"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| {
+                let a = m.as_array()?;
+                let (dt, c, v) = (a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?);
+                (dt.is_finite() && c.is_finite() && v.is_finite() && (0.0..=d).contains(&dt)).then_some([
+                    dt,
+                    c.clamp(-4800.0, 4800.0),
+                    v.clamp(0.0, 1.0),
+                ])
+            })
+            .take(MAX_MOVES)
+            .collect();
+        moves.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        if !moves.is_empty() {
+            note["m"] = Value::Array(
+                moves
+                    .into_iter()
+                    .map(|[dt, c, v]| {
+                        json!([
+                            (dt * 1e4).round() / 1e4,
+                            (c * 10.0).round() / 10.0,
+                            (v * 1e3).round() / 1e3
+                        ])
+                    })
+                    .collect(),
+            );
+        }
+        notes.push(note);
     }
     notes.sort_by(|a, b| num(&a["t"], 0.0).total_cmp(&num(&b["t"], 0.0)));
     let mut lanes = Map::new();
@@ -142,6 +178,17 @@ pub struct Note {
     pub pos: u8,
     pub oct: f64,
     pub v: f64,
+    /// Its moves: `Pattern::moves[first..first + count]`.
+    pub first: u32,
+    pub count: u32,
+}
+
+/// A move within a held note: beats after it started, cents from its pitch, pressure.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Move {
+    pub dt: f64,
+    pub cents: f64,
+    pub v: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +203,7 @@ pub struct Lane {
 pub struct Pattern {
     pub len: f64,
     pub notes: Vec<Note>,
+    pub moves: Vec<Move>,
     pub lanes: Vec<Lane>,
 }
 
@@ -183,16 +231,29 @@ impl SeqData {
         let patterns = (0..NUM_PATTERNS)
             .map(|i| {
                 let p = &v["patterns"][i];
+                let mut moves = Vec::new();
                 let notes = p["notes"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|n| Note {
-                        t: num(&n["t"], 0.0),
-                        d: num(&n["d"], 0.25),
-                        pos: num(&n["pos"], 0.0) as u8,
-                        oct: num(&n["oct"], 0.0),
-                        v: num(&n["v"], 0.8),
+                    .map(|n| {
+                        let first = moves.len() as u32;
+                        for m in n["m"].as_array().into_iter().flatten().take(MAX_MOVES) {
+                            moves.push(Move {
+                                dt: num(&m[0], 0.0),
+                                cents: num(&m[1], 0.0),
+                                v: num(&m[2], 0.8),
+                            });
+                        }
+                        Note {
+                            t: num(&n["t"], 0.0),
+                            d: num(&n["d"], 0.25),
+                            pos: num(&n["pos"], 0.0) as u8,
+                            oct: num(&n["oct"], 0.0),
+                            v: num(&n["v"], 0.8),
+                            first,
+                            count: moves.len() as u32 - first,
+                        }
                     })
                     .collect();
                 let lanes = p["lanes"]
@@ -214,6 +275,7 @@ impl SeqData {
                 Pattern {
                     len: num(&p["len"], 16.0).clamp(0.25, MAX_LEN),
                     notes,
+                    moves,
                     lanes,
                 }
             })
@@ -268,8 +330,31 @@ pub enum Event {
         v: f64,
     },
     NoteOff(u32),
+    /// A held note slid or was pressed harder or softer: its pitch is now `cents` from where it started.
+    NoteMove {
+        id: u32,
+        pos: u8,
+        oct: f64,
+        cents: f64,
+        v: f64,
+    },
     /// A lane moved a parameter (an index in `params::all()`).
     Param(usize, f64),
+}
+
+/// A note the sequencer is playing.
+#[derive(Clone, Copy, Debug, Default)]
+struct On {
+    id: u32,
+    /// The beat to stop at, and the beat it started.
+    end: f64,
+    start: f64,
+    pos: u8,
+    oct: f64,
+    /// Its moves still to come: `moves[next..last]` in the pattern it came from.
+    pattern: usize,
+    next: u32,
+    last: u32,
 }
 
 pub struct Sequencer {
@@ -281,8 +366,8 @@ pub struct Sequencer {
     /// The pattern to play after this one.
     pub queued: Option<usize>,
     next_note: usize,
-    /// Sounding notes: (id, beat to stop at), on the `abs` clock.
-    on: [(u32, f64); MAX_ON],
+    /// Sounding notes, on the `abs` clock.
+    on: [On; MAX_ON],
     n_on: usize,
     abs: f64,
     ids: u32,
@@ -307,7 +392,7 @@ impl Sequencer {
             pos: 0.0,
             queued: None,
             next_note: 0,
-            on: [(0, 0.0); MAX_ON],
+            on: [On::default(); MAX_ON],
             n_on: 0,
             abs: 0.0,
             ids: 0,
@@ -332,6 +417,10 @@ impl Sequencer {
         }
         let old = self.data.replace(d);
         self.seek_notes();
+        // The patterns changed under the notes playing: they hold where they are.
+        for o in self.on.iter_mut() {
+            o.next = o.last;
+        }
         old
     }
 
@@ -363,7 +452,7 @@ impl Sequencer {
         self.playing = false;
         self.n_events = 0;
         for k in 0..self.n_on {
-            self.push(Event::NoteOff(self.on[k].0));
+            self.push(Event::NoteOff(self.on[k].id));
         }
         self.n_on = 0;
         self.queued = None;
@@ -409,13 +498,43 @@ impl Sequencer {
         // Notes ending.
         let mut k = 0;
         while k < self.n_on {
-            if self.on[k].1 <= self.abs {
-                let id = self.on[k].0;
+            if self.on[k].end <= self.abs {
+                let id = self.on[k].id;
                 self.push(Event::NoteOff(id));
                 self.n_on -= 1;
                 self.on[k] = self.on[self.n_on];
             } else {
                 k += 1;
+            }
+        }
+        // Notes moving.
+        for k in 0..self.n_on {
+            let mut o = self.on[k];
+            let mut moved = None;
+            while o.next < o.last {
+                let m = self
+                    .data
+                    .as_ref()
+                    .and_then(|d| d.patterns.get(o.pattern))
+                    .and_then(|p| p.moves.get(o.next as usize).copied());
+                match m {
+                    Some(m) if o.start + m.dt <= self.abs => {
+                        moved = Some(m);
+                        o.next += 1;
+                    }
+                    Some(_) => break,
+                    None => o.next = o.last,
+                }
+            }
+            self.on[k] = o;
+            if let Some(m) = moved {
+                self.push(Event::NoteMove {
+                    id: o.id,
+                    pos: o.pos,
+                    oct: o.oct,
+                    cents: m.cents,
+                    v: m.v,
+                });
             }
         }
         // The end of the pattern: the queued one, the next with something in it (Chain), or again.
@@ -455,7 +574,16 @@ impl Sequencer {
                 self.ids = (self.ids + 1) & !ID_BIT;
                 let id = ID_BIT | self.ids;
                 let end = self.abs + note.d.min(len - note.t).max(0.01);
-                self.on[self.n_on] = (id, end);
+                self.on[self.n_on] = On {
+                    id,
+                    end,
+                    start: self.abs,
+                    pos: note.pos,
+                    oct: note.oct,
+                    pattern: self.pattern,
+                    next: note.first,
+                    last: note.first + note.count,
+                };
                 self.n_on += 1;
                 self.push(Event::NoteOn {
                     id,
@@ -559,6 +687,32 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn a_held_note_slides_and_presses_as_recorded() {
+        let mut s = Sequencer::new();
+        let v = json!({"patterns": [{"len": 4, "notes": [
+            {"t": 1, "d": 2, "pos": 0, "m": [[1.5, 200, 0.9], [0.5, -100, 0.4], [9, 0, 0]]}]}]});
+        assert_eq!(
+            normalize(&v)["patterns"][0]["notes"][0]["m"].as_array().unwrap().len(),
+            2,
+            "sorted, inside the note"
+        );
+        s.set_data(data(v));
+        s.play();
+        let ev = run(&mut s, 999); // one pass: 1000 samples a pattern
+        let moves: Vec<(usize, f64, f64)> = ev
+            .iter()
+            .filter_map(|e| match e.1 {
+                Event::NoteMove { cents, v, .. } => Some((e.0, cents, v)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(moves.len(), 2, "{moves:?}");
+        // At beats 1.5 and 2.5: samples 375 and 625 (within a sample).
+        assert!(moves[0].0.abs_diff(375) <= 1 && moves[0].1 == -100.0 && moves[0].2 == 0.4);
+        assert!(moves[1].0.abs_diff(625) <= 1 && moves[1].1 == 200.0);
     }
 
     #[test]

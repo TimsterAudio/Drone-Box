@@ -333,7 +333,7 @@ pub struct DroneApp {
     design: Vec2,
 }
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -443,6 +443,11 @@ impl DroneApp {
         self.playing = !self.playing;
         let c = if self.playing { Cmd::Play } else { Cmd::Stop };
         self.send(c);
+        // The sequencer records it too (and stands its own Play / Stop lane back).
+        if let (Some(a), Some(i)) = (self.audio.as_mut(), drone_core::params::by_id("drone.play")) {
+            let v = if self.playing { 1.0 } else { 0.0 };
+            self.sl.touch_param(i, v, &mut self.patch, a, now());
+        }
         if self.audio.is_none() && self.playing {
             self.notify("No audio output: open Audio > Setup to choose one.");
         }
@@ -640,6 +645,10 @@ impl eframe::App for DroneApp {
         self.fit_to_window(ui);
         if let Some(a) = self.audio.as_ref() {
             self.sl.mirror(&mut self.patch, a, now());
+            // The sequencer's Play / Stop lane starts and stops the drone: follow it.
+            if let Some(v) = self.sl.lane_play(a) {
+                self.playing = v;
+            }
         }
         self.perf.keys.two = self.s.keys_two;
         self.perf.keys.piano = self.s.keys_piano;

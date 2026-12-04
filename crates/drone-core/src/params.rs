@@ -8,7 +8,7 @@
 
 use crate::engine::Params;
 use crate::fx::FX_KINDS;
-use crate::keys::KEYS_FILTERS;
+use crate::keys::{KEYS_FILTERS, PRESSURE};
 use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, RATIOS, WAVES};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
@@ -61,6 +61,12 @@ pub enum Target {
     PlateOn(usize),
     PlateY(usize),
     PlateX(usize),
+    KeysPressure,
+    KeysLfoShape,
+    /// The reverb's decay: the panel builds a new reverb once it settles (the engine can't).
+    ReverbDecay,
+    /// The drone's Play / Stop. Not in the patch; the engine starts and stops when its lane moves.
+    DronePlay,
 }
 
 /// One parameter.
@@ -191,7 +197,10 @@ impl ParamDef {
                     k.params[j].default
                 }
             }
-            PlateOn(_) | PlateY(_) | PlateX(_) => 0.0,
+            PlateOn(_) | PlateY(_) | PlateX(_) | DronePlay => 0.0,
+            KeysPressure => idx(&PRESSURE, p.keys["pressure"].as_str().unwrap_or("both")),
+            KeysLfoShape => idx(&LFO_SHAPES, p.keys["lfoShape"].as_str().unwrap_or("")),
+            ReverbDecay => p.reverb.decay,
         }
     }
 
@@ -244,7 +253,10 @@ impl ParamDef {
                     p.fx["slots"][s][k.params[j].key] = json!(v);
                 }
             }
-            PlateOn(_) | PlateY(_) | PlateX(_) => {}
+            PlateOn(_) | PlateY(_) | PlateX(_) | DronePlay => {}
+            KeysPressure => p.keys["pressure"] = json!(pick(&PRESSURE)),
+            KeysLfoShape => p.keys["lfoShape"] = json!(pick(&LFO_SHAPES)),
+            ReverbDecay => p.reverb.decay = v,
         }
     }
 
@@ -321,6 +333,8 @@ impl ParamDef {
                     "vibrato" => kp.vibrato = v,
                     "lfoFilter" => kp.lfo_filter = v,
                     "lfoLevel" => kp.lfo_level = v,
+                    "voices" => kp.voices = u,
+                    "octave" => q.keys_octave = v,
                     _ => {}
                 }
             }
@@ -333,6 +347,9 @@ impl ParamDef {
             PlateOn(i) => q.plates[i].on = v >= 0.5,
             PlateY(i) => q.plates[i].y = v,
             PlateX(i) => q.plates[i].x = v,
+            KeysPressure => q.keys.pressure = u,
+            KeysLfoShape => q.keys.lfo_shape = u,
+            ReverbDecay | DronePlay => {}
         }
         if pitch {
             q.refresh_pitch();
@@ -551,6 +568,13 @@ fn build() -> Vec<ParamDef> {
             }
         }
     }
+    // Added in 0.8.1.
+    v.push(ParamDef::new("keys.octave", "Keys octave", 0.0, 4.0, Keys("octave")).steps());
+    v.push(ParamDef::new("keys.voices", "Keys voices", 1.0, 4.0, Keys("voices")).steps());
+    v.push(ParamDef::new("keys.pressure", "Keys pressure", 0.0, n(PRESSURE.len()), KeysPressure).steps());
+    v.push(ParamDef::new("keys.lfoShape", "Keys LFO wave", 0.0, n(LFO_SHAPES.len()), KeysLfoShape).steps());
+    v.push(ParamDef::new("reverb.decay", "Reverb decay", 0.5, 15.0, ReverbDecay).log());
+    v.push(ParamDef::new("drone.play", "Play / Stop", 0.0, 1.0, DronePlay).steps());
     for i in 0..crate::expr::PLATES {
         let name = crate::expr::plate_name(i);
         let key = name.to_lowercase().replace(' ', "");

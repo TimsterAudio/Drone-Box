@@ -333,7 +333,7 @@ dl dd{margin:2px 0 0 18px}
   <dl>
     <dt>View: Panel</dt><dd>Everything: oscillators, Monitor, Root, Noise, and the bottom row of LFOs, filter, swell, delay and reverb.</dd>
     <dt>View: Play</dt><dd>Adds the <b>Performance</b> block under the panel. Nothing goes missing: the LFOs, Filter, Swell, Delay and Reverb stay right where they were. Tabs on the block's top edge switch the <b>Expression</b> plates and the <b>Keys</b> on and off, and <b>Controls</b> hides the LFO-to-Reverb row when you'd rather have bigger plates. Turn everything on and the whole panel shrinks to fit; that's the price of having everything at once.</dd>
-    <dt>Their own windows</dt><dd>The little <b>Window</b> tab on the Expression or Keys section's top edge opens it in a window of its own, as big as you like: drag it to a second screen, make the Keys huge, go wild. <b>Pin</b> keeps the window on top of other programs (it starts pinned); <b>Dock</b>, or just closing the window, brings the section back. The computer keys play the Keys from their window too.</dd>
+    <dt>Their own windows</dt><dd>The little <b>Window</b> tab on the top edge of the Sequencer, Looper, Expression or Keys section opens it in a window of its own, as big as you like: drag it to a second screen, make the Keys huge, put the sequencer's timeline on a screen of its own, go wild. <b>Pin</b> keeps the window on top of other programs (the plates and the Keys start pinned; the Sequencer and the Looper don't); <b>Dock</b>, or just closing the window, brings the section back. The computer keys play the Keys from any of these windows too.</dd>
     <dt>The Effects window</dt><dd>Opened by <b>FX</b> in the top strip, in either view. See <a href="#p8s">Part 8½</a>.</dd>
   </dl>
   <ul>
@@ -378,34 +378,44 @@ dl dd{margin:2px 0 0 18px}
 
 <section id="pseq">
   <h2><span class="pn">Part 9</span> The sequencer</h2>
-  <p>The <b>sequencer</b> remembers what you do (the Keys notes you play and the knobs, faders and switches you move) and does it again, round and round, so a drone can evolve on its own while you make tea, or while you play something else on top. Light the <b>Sequencer</b> tab in the Play view.</p>
+  <p>The <b>sequencer</b> remembers what you do and does it again, so a drone can evolve on its own while you make tea, or while you play something else on top. It records the whole performance: the knobs, faders and switches you move, the Keys notes you play (with every slide and squeeze), the expression plates, even pressing Play and Stop. Light the <b>Sequencer</b> tab in the Play view.</p>
   <p class="ic tech"><b>TECHNICAL STUFF</b> The sequencer lives inside the sound engine, not the window, so it keeps perfect time even if you minimise Drone Box, or your computer is busy drawing something else. Its timing is accurate to the sample: about a fiftieth of a millisecond.</p>
   <h3>Recording, the easy way</h3>
   <ol class="steps">
     <li>Press <b>Rec</b>, then <b>Play</b>. The drone starts too, if it wasn't playing.</li>
-    <li><b>Do things.</b> Sweep the filter, change the root note, mute an oscillator, play some Keys. Everything you touch is written into the pattern as the playhead passes: each control gets a <b>lane</b> of its own on the timeline.</li>
+    <li><b>Do things.</b> Sweep the filter, change the root note, mute an oscillator, play some Keys, lean on a plate. Everything you touch is written into the pattern as the playhead passes: each control gets a <b>lane</b> of its own on the timeline.</li>
     <li>The pattern loops. Go round again and add more, or redo a move: taking hold of a control overwrites its lane from where you take hold to where you let go, and leaves the rest alone. (Studios call this "touch automation". Now you can too.)</li>
     <li>Press <b>Rec</b> again to stop recording. It carries on playing what you did; play along.</li>
   </ol>
   <p class="ic tip"><b>TIP</b> While it plays, grab any control that has a lane: the sequencer lets go of it while it's in your hand, then takes over again a moment after you let go. And the knobs move by themselves as their lanes play, which looks wonderfully haunted.</p>
+  <h3>What it records</h3>
+  <dl>
+    <dt>Controls</dt><dd>Every knob, fader and switch that can move: the oscillators, root, noise, LFOs, filter, swell, delay, reverb (decay too), volume, the Keys' knobs and switches (wave, octave, voices, pressure, filter type, LFO wave) and the effects.</dd>
+    <dt>Keys notes</dt><dd>Where and how hard you pressed, how long you held on, and everything your hand did in between: sliding to another strip (or smoothly, with <kbd>Shift</kbd>) and pressing harder or softer. It all plays back.</dd>
+    <dt>Expression plates</dt><dd>Each plate's press, height and sideways movement, as three lanes (<i>Filter plate</i>, <i>Filter plate height</i>, <i>Filter plate sideways</i>, and so on). When the sequencer plays a plate, it lights up in the panel's accent colour, with a ring where the sequencer is holding it. Put your own hand on that plate and it's yours until you let go; on the other plates your hands and the sequencer add up.</dd>
+    <dt>Play / Stop</dt><dd>Start and stop the drone while recording, and the sequencer does it too: a drone that breathes in and out by itself.</dd>
+  </dl>
+  <h3>Takes: recording a whole performance</h3>
+  <p>A pattern goes round and round, which is lovely for building things up and less lovely when you want to play for five minutes and keep it. Light <b>Take</b> (next to Length) before you record: now the recording doesn't go round, it runs on for as long as you play, up to 256 bars. Press <b>Rec</b> or <b>Play</b> to stop, and the pattern becomes exactly as long as your take (to the end of the bar). Play it back, fix the bits you don't like by recording over them (with Take off), and save it with the patch.</p>
   <h3>The timeline</h3>
   <ul>
     <li><b>The note grid</b> (top) has one row per Keys position (two octaves' worth, if the Keys are on <b>2 octaves</b>). <b>Click</b> to add a note (it snaps to the Quantise grid), <b>click a note</b> to delete it, <b>drag</b> it to move it, and drag its right end to make it longer.</li>
     <li><b>Lanes</b> (below) show one control each, named on the left. <b>Drag</b> on a lane to draw new values; <kbd>Shift</kbd> + drag rubs them out. The <b>×</b> deletes a lane. The mouse wheel scrolls if there are lots.</li>
-    <li><b>+ Lane…</b> adds a lane for any control without recording, so you can draw it instead. Any control that can move can have a lane: the oscillators, root, noise, LFOs, filter, swell, delay, reverb, volume, the Keys' knobs, and the effects.</li>
+    <li><b>+ Lane…</b> adds a lane for any control without recording, so you can draw it instead. Anything the sequencer can record can have a lane, plates and Play / Stop included.</li>
   </ul>
   <h3>The controls</h3>
   <dl>
     <dt>Patterns A to H</dt><dd>Eight patterns per patch, each with its own length. A little dot means a pattern has something in it. While playing, pressing another pattern makes it blink: it starts when the current one ends. No awkward jumps.</dd>
     <dt>Chain</dt><dd>Plays every pattern that has something in it, in order, then loops: intro, middle, end, repeat.</dd>
     <dt>Time: Tempo / Free</dt><dd><b>Tempo</b> counts beats and bars (Tempo from 20 to 300 BPM). <b>Free</b> counts plain seconds, for drones that don't believe in beats.</dd>
-    <dt>Length</dt><dd>From 1 to 64 bars (in Free time, a "bar" is 4 seconds, so up to about four minutes).</dd>
+    <dt>Length</dt><dd>From 1 to 64 bars (in Free time, a "bar" is 4 seconds, so up to about four minutes). A take can be longer, up to 256 bars; the knob shows its length until you turn it.</dd>
+    <dt>Take</dt><dd>Record one long performance instead of going round the pattern. See above.</dd>
     <dt>Quantise notes</dt><dd>The grid recorded and added notes snap to: Off, 1/4, 1/8, 1/16 or 1/32.</dd>
     <dt>Copy, Paste, Clear</dt><dd>Copy a pattern, paste it over another, or clear one out.</dd>
   </dl>
   <p class="ic remember"><b>REMEMBER</b> Sequences are saved with the patch: <b>Save</b> and <b>Export</b> keep them together. When the sequencer stops, the controls stay where its lanes left them.</p>
   <p class="ic warning"><b>WARNING</b> A sequence that plays a knob will keep playing that knob. If something won't stay where you put it, there's a lane for it: delete the lane (its <b>×</b>), record over it, or stop the sequencer.</p>
-  <p class="ic tech"><b>TECHNICAL STUFF</b> Patches made in the web version keep their old sequences, untouched, but the native sequencer is a new design and doesn't play them. Moves on the expression plates aren't recorded yet.</p>
+  <p class="ic tech"><b>TECHNICAL STUFF</b> Patches made in the web version keep their old sequences, untouched, but the native sequencer is a new design and doesn't play them. The sequencer plays the plates inside the sound engine, like everything else, so a recorded plate gesture keeps perfect time even with the window minimised.</p>
 </section>
 
 <section id="ploop">
@@ -418,12 +428,13 @@ dl dd{margin:2px 0 0 18px}
     <li>Press it again (it now says <b>Close</b>) when you've had enough. The loop plays back straight away.</li>
     <li>Change the drone, play something else on the Keys, and listen to past you and present you getting along.</li>
   </ol>
+  <p class="ic tech"><b>TECHNICAL STUFF</b> Where a loop comes round to its start, the looper blends the last hundredth of a second into the first, so there's no click at the join, and overdubs fade in and out rather than punching in. That's why closing a loop takes a hair longer than you'd think: it's recording a little extra to blend with.</p>
   <h3>Each track</h3>
   <dl>
     <dt>Rec / Close / Dub / Done</dt><dd>One key does the lot. On an empty track it records; then it closes the loop; on a loop that's playing it <b>overdubs</b> (records on top), and <b>Done</b> ends the overdub.</dd>
     <dt>Play</dt><dd>Silences the loop or brings it back. It keeps its place while it's silent, so it comes back in time.</dd>
     <dt>Undo</dt><dd>Takes back the last overdub. Press again to put it back (redo). The key's light says there's something to undo.</dd>
-    <dt>Clear</dt><dd>Empties the track.</dd>
+    <dt>Clear</dt><dd>Empties the track (a loop that's playing fades out first, rather than stopping dead).</dd>
     <dt>Synth / Input</dt><dd>What the track records: <b>Synth</b> (everything Drone Box is making, apart from the loops themselves) or <b>Input</b>: a microphone, a guitar, a sound card's line in. Choose the input in <b>Audio › Setup</b>.</dd>
     <dt>Half and Rev</dt><dd>Play the loop at half speed (an octave down, twice as long: instant cathedral) or backwards (instant 1967).</dd>
     <dt>Level, Pan and Keep</dt><dd><b>Keep</b> is how much of the old sound survives each overdub pass. At 100% layers pile up forever; at 70% every pass fades the old layers a little, so the loop keeps changing. Very Brian Eno. Very tape loop on a hot afternoon.</dd>

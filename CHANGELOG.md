@@ -6,6 +6,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+From testing v0.8.0: the sequencer records the whole performance, the Sequencer and Looper get their own windows, and the looper stops clicking.
+
+### Added
+- **The sequencer records everything you play** (run the drone, play it live, and the sequencer picks up every part of it):
+  - **Expression plates:** each plate's press, height and sideways movement go into lanes (*Filter plate*, *Filter plate height*, and so on). The engine plays them back on top of whatever your hands are doing; take hold of a plate and it's yours until you let go. Plates the sequencer is playing light up in the panel's accent colour, with a ring where it holds them.
+  - **Keys slides and pressure:** a note keeps what your hand did while holding it (sliding to other strips or freely with Shift, pressing harder or softer), and plays it back.
+  - **Play / Stop** of the drone, the Keys' **octave**, **voices**, **pressure** mode and **LFO wave**, and the reverb's **decay** can be recorded and drawn as lanes too.
+  - **Take**, next to the Length knob: with Take on, a recording doesn't go round the pattern but runs on as one long performance; when you stop, the pattern becomes as long as the take (to the next bar). Patterns can now be up to 256 bars.
+- **Sequencer and Looper windows** ([#16](https://github.com/TimsterAudio/Drone-Box/issues/16)): both sections have a **Window** tab, like the plates and the Keys, with **Pin** and **Dock**, and remember their size and place.
+
+### Fixed
+- **Pop-out windows grew or shrank on every restart** when the panel was zoomed ([#13](https://github.com/TimsterAudio/Drone-Box/issues/13)). They now open exactly as they were left, size and place.
+- **The looper clicked** ([#17](https://github.com/TimsterAudio/Drone-Box/issues/17)): where a loop wraps round, a 10 ms crossfade joins its end to its start; overdubs fade in and out rather than punching in; and Clear fades a playing loop out before emptying it.
+
 ## [0.8.0] — 2026-12-02
 
 The sequencer and the looper, the reason Drone Box went native: both run inside the sound engine, sample-accurately, sharing one clock. Not yet in this version: recording the expression plates in the sequencer, and keeping loops between runs (export them).

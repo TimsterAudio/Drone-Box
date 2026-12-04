@@ -78,6 +78,13 @@ pub struct Saved {
     /// The Effects window: open, and where it was last.
     pub show_fx: bool,
     pub win_fx: Option<WinRect>,
+    /// The Sequencer and the Looper in their own windows: popped out, on top, and where they were last.
+    pub pop_seq: bool,
+    pub pop_loop: bool,
+    pub pin_seq: bool,
+    pub pin_loop: bool,
+    pub win_seq: Option<WinRect>,
+    pub win_loop: Option<WinRect>,
 }
 
 /// A window's place and size, remembered between runs. `x` and `y` are missing where the system
@@ -166,6 +173,12 @@ impl Default for Saved {
             looper: LoopSettings::default(),
             show_fx: false,
             win_fx: None,
+            pop_seq: false,
+            pop_loop: false,
+            pin_seq: false,
+            pin_loop: false,
+            win_seq: None,
+            win_loop: None,
         }
     }
 }
@@ -183,13 +196,18 @@ impl Saved {
 enum Pop {
     Expr,
     Keys,
+    Seq,
+    Loop,
 }
 
 impl Pop {
+    const ALL: [Pop; 4] = [Pop::Expr, Pop::Keys, Pop::Seq, Pop::Loop];
     fn title(self) -> &'static str {
         match self {
             Pop::Expr => "Expression",
             Pop::Keys => "Keys",
+            Pop::Seq => "Sequencer",
+            Pop::Loop => "Looper",
         }
     }
     /// The window's design size: the section with a margin.
@@ -197,7 +215,57 @@ impl Pop {
         match self {
             Pop::Expr => Vec2::new(1852.0, 258.0),
             Pop::Keys => Vec2::new(1852.0, 310.0),
+            Pop::Seq => Vec2::new(1852.0, seqview::HEIGHT + 40.0),
+            Pop::Loop => Vec2::new(1852.0, loopview::HEIGHT + 40.0),
         }
+    }
+    /// Its place in `open_at` (2 is the Effects window).
+    fn slot(self) -> usize {
+        match self {
+            Pop::Expr => 0,
+            Pop::Keys => 1,
+            Pop::Seq => 3,
+            Pop::Loop => 4,
+        }
+    }
+}
+
+impl Saved {
+    fn shown(&self, p: Pop) -> bool {
+        match p {
+            Pop::Expr => self.show_expr,
+            Pop::Keys => self.show_keys,
+            Pop::Seq => self.show_seq,
+            Pop::Loop => self.show_loop,
+        }
+    }
+    fn popped(&mut self, p: Pop) -> &mut bool {
+        match p {
+            Pop::Expr => &mut self.pop_expr,
+            Pop::Keys => &mut self.pop_keys,
+            Pop::Seq => &mut self.pop_seq,
+            Pop::Loop => &mut self.pop_loop,
+        }
+    }
+    fn pinned(&mut self, p: Pop) -> &mut bool {
+        match p {
+            Pop::Expr => &mut self.pin_expr,
+            Pop::Keys => &mut self.pin_keys,
+            Pop::Seq => &mut self.pin_seq,
+            Pop::Loop => &mut self.pin_loop,
+        }
+    }
+    fn win(&mut self, p: Pop) -> &mut Option<WinRect> {
+        match p {
+            Pop::Expr => &mut self.win_expr,
+            Pop::Keys => &mut self.win_keys,
+            Pop::Seq => &mut self.win_seq,
+            Pop::Loop => &mut self.win_loop,
+        }
+    }
+    /// Shown, in its own window.
+    fn out(&mut self, p: Pop) -> bool {
+        self.shown(p) && *self.popped(p)
     }
 }
 
@@ -261,7 +329,7 @@ pub struct DroneApp {
     /// Keys notes played this frame, for recording.
     note_log: Vec<NoteLog>,
     /// Where each window opened this time (see `WinRect::opening`); None while it's closed.
-    open_at: [Option<Option<WinRect>>; 3],
+    open_at: [Option<Option<WinRect>>; 5],
     design: Vec2,
 }
 
@@ -313,7 +381,7 @@ impl DroneApp {
             seqv: SeqView::default(),
             inputs: Vec::new(),
             note_log: Vec::new(),
-            open_at: [None; 3],
+            open_at: [None; 5],
             design: DESIGN,
             s,
         };
@@ -648,13 +716,12 @@ impl eframe::App for DroneApp {
         if let Some(t) = touch {
             self.touch(&t.name, &t.value);
         }
-        // The plates and the Keys in their own windows (in either view).
+        // The sections in their own windows (in either view).
         let mut keyboard = self.keyboard(ui);
-        if self.s.show_expr && self.s.pop_expr {
-            keyboard |= self.popout(ui.ctx(), Pop::Expr, &th);
-        }
-        if self.s.show_keys && self.s.pop_keys {
-            keyboard |= self.popout(ui.ctx(), Pop::Keys, &th);
+        for p in Pop::ALL {
+            if self.s.out(p) {
+                keyboard |= self.popout(ui.ctx(), p, &th);
+            }
         }
         if !keyboard {
             // No window has the keyboard: let go of held computer keys.
@@ -665,9 +732,11 @@ impl eframe::App for DroneApp {
         }
         // A closed window opens at its remembered place next time.
         let open = [
-            self.s.show_expr && self.s.pop_expr,
-            self.s.show_keys && self.s.pop_keys,
+            self.s.out(Pop::Expr),
+            self.s.out(Pop::Keys),
             self.s.show_fx,
+            self.s.out(Pop::Seq),
+            self.s.out(Pop::Loop),
         ];
         for (at, open) in self.open_at.iter_mut().zip(open) {
             if !open {
@@ -1610,12 +1679,12 @@ impl DroneApp {
         let ctrl = self.s.show_ctrl;
         let perf = if ctrl { 881.0 } else { 657.0 };
         let mut y = perf;
-        let seq = self.s.show_seq.then(|| {
+        let seq = (self.s.show_seq && !self.s.pop_seq).then(|| {
             let at = y;
             y += seqview::HEIGHT + 21.0;
             at
         });
-        let looper = self.s.show_loop.then(|| {
+        let looper = (self.s.show_loop && !self.s.pop_loop).then(|| {
             let at = y;
             y += loopview::HEIGHT + 21.0;
             at
@@ -1647,24 +1716,10 @@ impl DroneApp {
         // (show or hide; at least one of the plates and the Keys stays shown), then a Window tab for the
         // first section below.
         if let Some(sy) = lay.seq {
-            let out = seqview::draw(
-                cx,
-                sy,
-                &mut self.patch,
-                &mut self.sl,
-                &mut self.seqv,
-                self.audio.as_mut(),
-                self.s.keys_two,
-            );
-            if out.start_drone && !self.playing {
-                self.toggle_play();
-            }
+            self.seq_section(cx, sy);
         }
         if let Some(ly) = lay.looper {
-            let out = loopview::draw(cx, ly, &mut self.s.looper, &mut self.sl, self.audio.as_mut());
-            if out.export {
-                self.export_loops();
-            }
+            self.loop_section(cx, ly);
         }
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
@@ -1715,8 +1770,14 @@ impl DroneApp {
                         self.s.show_keys = !on;
                         self.s.pop_keys = false;
                     }
-                    3 => self.s.show_seq = !on,
-                    4 => self.s.show_loop = !on,
+                    3 => {
+                        self.s.show_seq = !on;
+                        self.s.pop_seq = false;
+                    }
+                    4 => {
+                        self.s.show_loop = !on;
+                        self.s.pop_loop = false;
+                    }
                     _ => {}
                 }
                 let what = if !on { "Shown" } else { "Hidden" };
@@ -1726,16 +1787,19 @@ impl DroneApp {
         }
         // Each docked section's Window tab: the first's sits by the tabs above, the second's on its own edge.
         let mut first = true;
-        for (which, top) in [(Pop::Expr, lay.expr), (Pop::Keys, lay.keys)] {
+        let tops = [
+            (Pop::Seq, lay.seq),
+            (Pop::Loop, lay.looper),
+            (Pop::Expr, lay.expr),
+            (Pop::Keys, lay.keys),
+        ];
+        for (which, top) in tops {
             let Some(top) = top else { continue };
             // By the tabs when the section is at the top of the block; otherwise on its own edge.
             let tx = if first && top == lay.perf { x - 8.0 } else { 1854.0 };
             first = false;
             if tab(cx, tx, top, "Window", false, &format!("window-{which:?}")) {
-                match which {
-                    Pop::Expr => self.s.pop_expr = true,
-                    Pop::Keys => self.s.pop_keys = true,
-                }
+                *self.s.popped(which) = true;
                 cx.touch_lcd(which.title(), "In its own window");
             }
         }
@@ -1749,6 +1813,30 @@ impl DroneApp {
         }
         if let Some((a, b)) = lcd_msg {
             self.touch(&a, &b);
+        }
+    }
+
+    /// The Sequencer section, its top edge at `y`.
+    fn seq_section(&mut self, cx: &mut Cx, y: f32) {
+        let out = seqview::draw(
+            cx,
+            y,
+            &mut self.patch,
+            &mut self.sl,
+            &mut self.seqv,
+            self.audio.as_mut(),
+            self.s.keys_two,
+        );
+        if out.start_drone && !self.playing {
+            self.toggle_play();
+        }
+    }
+
+    /// The Looper section, its top edge at `y`.
+    fn loop_section(&mut self, cx: &mut Cx, y: f32) {
+        let out = loopview::draw(cx, y, &mut self.s.looper, &mut self.sl, self.audio.as_mut());
+        if out.export {
+            self.export_loops();
         }
     }
 
@@ -1839,16 +1927,10 @@ impl DroneApp {
 
     fn popout(&mut self, ctx: &egui::Context, which: Pop, th: &Theme) -> bool {
         let design = which.design();
-        let pin = match which {
-            Pop::Expr => self.s.pin_expr,
-            Pop::Keys => self.s.pin_keys,
-        };
+        let pin = *self.s.pinned(which);
         let id = egui::ViewportId::from_hash_of(("pop", which.title()));
-        let (slot, saved) = match which {
-            Pop::Expr => (0, self.s.win_expr),
-            Pop::Keys => (1, self.s.win_keys),
-        };
-        let remembered = WinRect::opening(&mut self.open_at[slot], saved);
+        let saved = *self.s.win(which);
+        let remembered = WinRect::opening(&mut self.open_at[which.slot()], saved);
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} · Drone Box", which.title()))
             .with_app_id("drone-box");
@@ -1866,10 +1948,7 @@ impl DroneApp {
             set_visuals(&ctx, th);
             // Remember where the window is and how big, for next time.
             if let Some(now) = WinRect::current(&ctx) {
-                let slot = match which {
-                    Pop::Expr => &mut self.s.win_expr,
-                    Pop::Keys => &mut self.s.win_keys,
-                };
+                let slot = self.s.win(which);
                 if *slot != Some(now) {
                     *slot = Some(now);
                 }
@@ -1885,11 +1964,11 @@ impl DroneApp {
                 // The section's design x runs from 34; its top edge is 24 down.
                 let o = Vec2::new(-34.0, 0.0);
                 let space = Space { o, t };
-                let mouse = match which {
-                    Pop::Expr => &mut self.perf.mouse_expr,
-                    Pop::Keys => &mut self.perf.mouse_keys,
+                let contacts = match which {
+                    Pop::Expr => contacts(ui, space, &mut self.perf.mouse_expr),
+                    Pop::Keys => contacts(ui, space, &mut self.perf.mouse_keys),
+                    Pop::Seq | Pop::Loop => Vec::new(),
                 };
-                let contacts = contacts(ui, space, mouse);
                 let area = Rect::from_min_size(Pos2::ZERO, design);
                 let mut touch = None;
                 let mut dock = false;
@@ -1927,21 +2006,22 @@ impl DroneApp {
                         Pop::Keys => self
                             .perf
                             .draw_keys(&mut cx, 24.0, &mut self.patch, &self.loaded, &mut sink),
+                        Pop::Seq => self.seq_section(&mut cx, 24.0),
+                        Pop::Loop => self.loop_section(&mut cx, 24.0),
                     }
                     // Dock and Pin on the section's top edge.
                     let w = tab_width(&cx, "Dock");
                     dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
                     if tab(&mut cx, 1854.0 - w - 6.0, 24.0, "Pin", pin, "pin") {
-                        match which {
-                            Pop::Expr => self.s.pin_expr = !pin,
-                            Pop::Keys => self.s.pin_keys = !pin,
-                        }
+                        *self.s.pinned(which) = !pin;
                         let what = if pin { "Not on top" } else { "On top" };
                         cx.touch_lcd(&format!("{} window", which.title()), what);
                     }
-                    let show = (which == Pop::Expr, which == Pop::Keys);
-                    self.perf
-                        .gestures(cx.ui, space, &contacts, &mut self.patch, show, &mut sink);
+                    if matches!(which, Pop::Expr | Pop::Keys) {
+                        let show = (which == Pop::Expr, which == Pop::Keys);
+                        self.perf
+                            .gestures(cx.ui, space, &contacts, &mut self.patch, show, &mut sink);
+                    }
                     if which == Pop::Expr {
                         self.perf.expr.apply(&self.patch, self.solo, t_now, sink.cmds);
                     }
@@ -1956,15 +2036,11 @@ impl DroneApp {
                 if let Some(t) = touch {
                     self.touch(&t.name, &t.value);
                 }
-                if which == Pop::Keys {
-                    keyboard = self.keyboard(ui);
-                }
+                // Any section's window plays the Keys from the computer keyboard while it has focus.
+                keyboard = self.keyboard(ui);
                 // Dock, or closing the window, brings the section back into the Play view.
                 if dock || ctx.input(|i| i.viewport().close_requested()) {
-                    match which {
-                        Pop::Expr => self.s.pop_expr = false,
-                        Pop::Keys => self.s.pop_keys = false,
-                    }
+                    *self.s.popped(which) = false;
                 }
             }
         });

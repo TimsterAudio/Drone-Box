@@ -14,10 +14,16 @@ From testing v0.8.0: the sequencer records the whole performance, the Sequencer 
   - **Keys slides and pressure:** a note keeps what your hand did while holding it (sliding to other strips or freely with Shift, pressing harder or softer), and plays it back.
   - **Play / Stop** of the drone, the Keys' **octave**, **voices**, **pressure** mode and **LFO wave**, and the reverb's **decay** can be recorded and drawn as lanes too.
   - **Take**, next to the Length knob: with Take on, a recording doesn't go round the pattern but runs on as one long performance; when you stop, the pattern becomes as long as the take (to the next bar). Patterns can now be up to 512 bars (almost 23 minutes at 90 BPM).
-- **Sequencer and Looper windows** ([#16](https://github.com/TimsterAudio/Drone-Box/issues/16)): both sections have a **Window** tab, like the plates and the Keys, with **Pin** and **Dock**, and remember their size and place.
+- **Sequencer and Looper windows** ([#16](https://github.com/TimsterAudio/Drone-Box/issues/16)): the Looper has a **Window** tab, like the plates and the Keys, with **Pin** and **Dock**, and remembers its size and place.
+
+### Changed
+- **The Sequencer is a window of its own** rather than a section of the panel: the Play view's **Sequencer** tab opens and closes it. The window grows downwards as you make it taller, showing more lanes (each lane stretches to fill the room, up to twice its height, and the note grid grows a little too), and opens tall.
 
 ### Fixed
 - **Pop-out windows grew or shrank on every restart** when the panel was zoomed ([#13](https://github.com/TimsterAudio/Drone-Box/issues/13)). They now open exactly as they were left, size and place.
+- **Keys in pop-out windows sometimes didn't respond**: in the Sequencer, Looper, Expression, Keys and Effects windows, a patch near the top-left corner (how big depended on the zoom) ignored clicks, so Play, Rec and the pattern keys could do nothing.
+- **The wheel didn't scroll the Sequencer's lanes** in its window.
+- **The Looper's window jumped back** to where it opened, at its first size, whenever another section was opened in a window.
 - **The looper clicked** ([#17](https://github.com/TimsterAudio/Drone-Box/issues/17)): where a loop wraps round, a 10 ms crossfade joins its end to its start; overdubs fade in and out rather than punching in; and Clear fades a playing loop out before emptying it.
 
 ## [0.8.0] — 2026-12-02

@@ -333,14 +333,15 @@ dl dd{margin:2px 0 0 18px}
   <dl>
     <dt>View: Panel</dt><dd>Everything: oscillators, Monitor, Root, Noise, and the bottom row of LFOs, filter, swell, delay and reverb.</dd>
     <dt>View: Play</dt><dd>Adds the <b>Performance</b> block under the panel. Nothing goes missing: the LFOs, Filter, Swell, Delay and Reverb stay right where they were. Tabs on the block's top edge switch the <b>Expression</b> plates and the <b>Keys</b> on and off, and <b>Controls</b> hides the LFO-to-Reverb row when you'd rather have bigger plates. Turn everything on and the whole panel shrinks to fit; that's the price of having everything at once.</dd>
-    <dt>Their own windows</dt><dd>The little <b>Window</b> tab on the top edge of the Sequencer, Looper, Expression or Keys section opens it in a window of its own, as big as you like: drag it to a second screen, make the Keys huge, put the sequencer's timeline on a screen of its own, go wild. <b>Pin</b> keeps the window on top of other programs (the plates and the Keys start pinned; the Sequencer and the Looper don't); <b>Dock</b>, or just closing the window, brings the section back. The computer keys play the Keys from any of these windows too.</dd>
+    <dt>Their own windows</dt><dd>The little <b>Window</b> tab on the top edge of the Looper, Expression or Keys section opens it in a window of its own, as big as you like: drag it to a second screen, make the Keys huge, go wild. <b>Pin</b> keeps the window on top of other programs (the plates and the Keys start pinned; the Looper doesn't); <b>Dock</b>, or just closing the window, brings the section back. The computer keys play the Keys from any of these windows too.</dd>
+    <dt>The Sequencer window</dt><dd>The sequencer is too big to share the panel, so it always has a window of its own: the <b>Sequencer</b> tab opens it, and the tab again (or closing the window) puts it away. Make the window taller and you see more lanes. See <a href="#pseq">Part 9</a>.</dd>
     <dt>The Effects window</dt><dd>Opened by <b>FX</b> in the top strip, in either view. See <a href="#p8s">Part 8½</a>.</dd>
   </dl>
   <ul>
     <li>Every window opens at the size and place it had last time, so you only arrange things once. Windows that were open when you quit open again when you start.</li>
   </ul>
   <p class="ic tech"><b>TECHNICAL STUFF</b> On Linux with Wayland, windows come back at their old size but the system decides where they go: Wayland doesn't let programs place their own windows. It's not us. Honest.</p>
-  <p class="ic remember"><b>REMEMBER</b> The Play view's block has more tabs than it used to: <b>Sequencer</b> and <b>Looper</b> join <b>Expression</b>, <b>Keys</b> and <b>Controls</b>. Light any combination; the panel shrinks to fit.</p>
+  <p class="ic remember"><b>REMEMBER</b> The Play view's block has more tabs than it used to: <b>Sequencer</b> (which opens its window) and <b>Looper</b> join <b>Expression</b>, <b>Keys</b> and <b>Controls</b>. Light any combination; the panel shrinks to fit.</p>
 </section>
 
 <section id="p8s">
@@ -378,7 +379,7 @@ dl dd{margin:2px 0 0 18px}
 
 <section id="pseq">
   <h2><span class="pn">Part 9</span> The sequencer</h2>
-  <p>The <b>sequencer</b> remembers what you do and does it again, so a drone can evolve on its own while you make tea, or while you play something else on top. It records the whole performance: the knobs, faders and switches you move, the Keys notes you play (with every slide and squeeze), the expression plates, even pressing Play and Stop. Light the <b>Sequencer</b> tab in the Play view.</p>
+  <p>The <b>sequencer</b> remembers what you do and does it again, so a drone can evolve on its own while you make tea, or while you play something else on top. It records the whole performance: the knobs, faders and switches you move, the Keys notes you play (with every slide and squeeze), the expression plates, even pressing Play and Stop. Light the <b>Sequencer</b> tab in the Play view and it opens in a window of its own; drag the window's bottom edge down to see more lanes at once (they stretch to fill the room, and the note grid grows a little too). The window's <b>Pin</b> keeps it on top.</p>
   <p class="ic tech"><b>TECHNICAL STUFF</b> The sequencer lives inside the sound engine, not the window, so it keeps perfect time even if you minimise Drone Box, or your computer is busy drawing something else. Its timing is accurate to the sample: about a fiftieth of a millisecond.</p>
   <h3>Recording, the easy way</h3>
   <ol class="steps">
@@ -400,7 +401,7 @@ dl dd{margin:2px 0 0 18px}
   <h3>The timeline</h3>
   <ul>
     <li><b>The note grid</b> (top) has one row per Keys position (two octaves' worth, if the Keys are on <b>2 octaves</b>). <b>Click</b> to add a note (it snaps to the Quantise grid), <b>click a note</b> to delete it, <b>drag</b> it to move it, and drag its right end to make it longer.</li>
-    <li><b>Lanes</b> (below) show one control each, named on the left. <b>Drag</b> on a lane to draw new values; <kbd>Shift</kbd> + drag rubs them out. The <b>×</b> deletes a lane. The mouse wheel scrolls if there are lots.</li>
+    <li><b>Lanes</b> (below) show one control each, named on the left. <b>Drag</b> on a lane to draw new values; <kbd>Shift</kbd> + drag rubs them out. The <b>×</b> deletes a lane. If there are more than fit, the mouse wheel scrolls them, or make the window taller.</li>
     <li><b>+ Lane…</b> adds a lane for any control without recording, so you can draw it instead. Anything the sequencer can record can have a lane, plates and Play / Stop included.</li>
   </ul>
   <h3>The controls</h3>

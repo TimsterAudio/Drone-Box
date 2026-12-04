@@ -138,12 +138,17 @@ impl WinRect {
         })
     }
 
-    /// The place a window opens at: the remembered one, taken once when it opens (a builder that
-    /// changed every frame would keep moving the window).
-    pub fn opening(snap: &mut Option<Option<WinRect>>, saved: Option<WinRect>) -> Option<WinRect> {
-        *snap.get_or_insert(saved)
+    /// The place a window opens at, and the panel's zoom then: the remembered place, taken once when
+    /// it opens. Both stay fixed while it's open, because egui moves a window whenever its builder
+    /// changes: a builder that followed the zoom would put the window back where it opened each time the
+    /// panel re-zoomed (another section popping out, the main window resizing).
+    pub fn opening(snap: &mut Opening, saved: Option<WinRect>, zoom: f32) -> (Option<WinRect>, f32) {
+        *snap.get_or_insert((saved, zoom))
     }
 }
+
+/// A window's opening place and the zoom then (see `WinRect::opening`); None while it's closed.
+type Opening = Option<(Option<WinRect>, f32)>;
 
 impl Default for Saved {
     fn default() -> Self {
@@ -263,9 +268,9 @@ impl Saved {
             Pop::Loop => &mut self.win_loop,
         }
     }
-    /// Shown, in its own window.
+    /// Shown, in its own window. The Sequencer is only ever a window.
     fn out(&mut self, p: Pop) -> bool {
-        self.shown(p) && *self.popped(p)
+        self.shown(p) && (p == Pop::Seq || *self.popped(p))
     }
 }
 
@@ -329,7 +334,7 @@ pub struct DroneApp {
     /// Keys notes played this frame, for recording.
     note_log: Vec<NoteLog>,
     /// Where each window opened this time (see `WinRect::opening`); None while it's closed.
-    open_at: [Option<Option<WinRect>>; 5],
+    open_at: [Opening; 5],
     design: Vec2,
 }
 
@@ -1694,11 +1699,8 @@ impl DroneApp {
         let ctrl = self.s.show_ctrl;
         let perf = if ctrl { 881.0 } else { 657.0 };
         let mut y = perf;
-        let seq = (self.s.show_seq && !self.s.pop_seq).then(|| {
-            let at = y;
-            y += seqview::HEIGHT + 21.0;
-            at
-        });
+        // The Sequencer has its own window (its tab opens it); it isn't part of the panel.
+        let seq = None;
         let looper = (self.s.show_loop && !self.s.pop_loop).then(|| {
             let at = y;
             y += loopview::HEIGHT + 21.0;
@@ -1731,7 +1733,7 @@ impl DroneApp {
         // (show or hide; at least one of the plates and the Keys stays shown), then a Window tab for the
         // first section below.
         if let Some(sy) = lay.seq {
-            self.seq_section(cx, sy);
+            self.seq_section(cx, sy, seqview::HEIGHT);
         }
         if let Some(ly) = lay.looper {
             self.loop_section(cx, ly);
@@ -1785,10 +1787,7 @@ impl DroneApp {
                         self.s.show_keys = !on;
                         self.s.pop_keys = false;
                     }
-                    3 => {
-                        self.s.show_seq = !on;
-                        self.s.pop_seq = false;
-                    }
+                    3 => self.s.show_seq = !on,
                     4 => {
                         self.s.show_loop = !on;
                         self.s.pop_loop = false;
@@ -1802,12 +1801,7 @@ impl DroneApp {
         }
         // Each docked section's Window tab: the first's sits by the tabs above, the second's on its own edge.
         let mut first = true;
-        let tops = [
-            (Pop::Seq, lay.seq),
-            (Pop::Loop, lay.looper),
-            (Pop::Expr, lay.expr),
-            (Pop::Keys, lay.keys),
-        ];
+        let tops = [(Pop::Loop, lay.looper), (Pop::Expr, lay.expr), (Pop::Keys, lay.keys)];
         for (which, top) in tops {
             let Some(top) = top else { continue };
             // By the tabs when the section is at the top of the block; otherwise on its own edge.
@@ -1831,11 +1825,12 @@ impl DroneApp {
         }
     }
 
-    /// The Sequencer section, its top edge at `y`.
-    fn seq_section(&mut self, cx: &mut Cx, y: f32) {
+    /// The Sequencer section, its top edge at `y`, `h` tall.
+    fn seq_section(&mut self, cx: &mut Cx, y: f32, h: f32) {
         let out = seqview::draw(
             cx,
             y,
+            h,
             &mut self.patch,
             &mut self.sl,
             &mut self.seqv,
@@ -1899,8 +1894,8 @@ impl DroneApp {
         let builder = egui::ViewportBuilder::default()
             .with_title("Effects · Drone Box")
             .with_app_id("drone-box");
-        let at = WinRect::opening(&mut self.open_at[2], self.s.win_fx);
-        let builder = WinRect::apply(at, builder, design * 0.8, ctx.zoom_factor())
+        let (at, zoom) = WinRect::opening(&mut self.open_at[2], self.s.win_fx, ctx.zoom_factor());
+        let builder = WinRect::apply(at, builder, design * 0.8, zoom)
             .with_min_inner_size(design * 0.4)
             .with_icon(crate::icon::icon());
         ctx.show_viewport_immediate(id, builder, |ui, _class| {
@@ -1916,7 +1911,7 @@ impl DroneApp {
             let s = (screen.width() / design.x).min(screen.height() / design.y);
             let shift = screen.center() - design * s / 2.0;
             let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
-            let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("fx-layer"));
+            let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("fx-layer"));
             ctx.set_transform_layer(layer, t);
             let area = Rect::from_min_size(Pos2::ZERO, design);
             let mut touch = None;
@@ -1941,15 +1936,21 @@ impl DroneApp {
     }
 
     fn popout(&mut self, ctx: &egui::Context, which: Pop, th: &Theme) -> bool {
-        let design = which.design();
+        let mut design = which.design();
+        // The Sequencer opens tall, to show plenty of lanes.
+        let first = if which == Pop::Seq {
+            Vec2::new(design.x, 640.0)
+        } else {
+            design
+        };
         let pin = *self.s.pinned(which);
         let id = egui::ViewportId::from_hash_of(("pop", which.title()));
         let saved = *self.s.win(which);
-        let remembered = WinRect::opening(&mut self.open_at[which.slot()], saved);
+        let (remembered, zoom) = WinRect::opening(&mut self.open_at[which.slot()], saved, ctx.zoom_factor());
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} · Drone Box", which.title()))
             .with_app_id("drone-box");
-        let builder = WinRect::apply(remembered, builder, design * 0.75, ctx.zoom_factor())
+        let builder = WinRect::apply(remembered, builder, first * 0.75, zoom)
             .with_min_inner_size(design * 0.3)
             .with_icon(crate::icon::icon())
             .with_window_level(if pin {
@@ -1971,10 +1972,18 @@ impl DroneApp {
             {
                 let screen = ui.max_rect();
                 ui.painter().rect_filled(screen, 0, th.page);
+                if which == Pop::Seq {
+                    // The Sequencer fills its window's width and grows downwards with it: a taller
+                    // window shows more lanes.
+                    design.y = design.y.max(screen.height() * design.x / screen.width());
+                }
                 let s = (screen.width() / design.x).min(screen.height() / design.y);
                 let shift = screen.center() - design * s / 2.0;
                 let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
-                let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new(("pop-layer", which.title())));
+                // Middle, not Background: egui's own root layer is a Background layer too, and if it
+                // sorts above ours its (hover-only) rect stops the hit test there, so keys under it
+                // never get clicked.
+                let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new(("pop-layer", which.title())));
                 ctx.set_transform_layer(layer, t);
                 // The section's design x runs from 34; its top edge is 24 down.
                 let o = Vec2::new(-34.0, 0.0);
@@ -2021,12 +2030,16 @@ impl DroneApp {
                         Pop::Keys => self
                             .perf
                             .draw_keys(&mut cx, 24.0, &mut self.patch, &self.loaded, &mut sink),
-                        Pop::Seq => self.seq_section(&mut cx, 24.0),
+                        Pop::Seq => self.seq_section(&mut cx, 24.0, design.y - 40.0),
                         Pop::Loop => self.loop_section(&mut cx, 24.0),
                     }
-                    // Dock and Pin on the section's top edge.
-                    let w = tab_width(&cx, "Dock");
-                    dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
+                    // Dock and Pin on the section's top edge (the Sequencer has no Dock: close it).
+                    let w = if which == Pop::Seq {
+                        -6.0
+                    } else {
+                        dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
+                        tab_width(&cx, "Dock")
+                    };
                     if tab(&mut cx, 1854.0 - w - 6.0, 24.0, "Pin", pin, "pin") {
                         *self.s.pinned(which) = !pin;
                         let what = if pin { "Not on top" } else { "On top" };
@@ -2055,7 +2068,11 @@ impl DroneApp {
                 keyboard = self.keyboard(ui);
                 // Dock, or closing the window, brings the section back into the Play view.
                 if dock || ctx.input(|i| i.viewport().close_requested()) {
-                    *self.s.popped(which) = false;
+                    if which == Pop::Seq {
+                        self.s.show_seq = false;
+                    } else {
+                        *self.s.popped(which) = false;
+                    }
                 }
             }
         });

@@ -12,12 +12,15 @@ use drone_core::Patch;
 use egui::{Align2, Color32, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Vec2};
 use serde_json::{json, Value};
 
-/// The section's height.
+/// The section's height, at its smallest: its window can be taller, and the extra goes to the
+/// timeline (most of it to the lanes).
 pub const HEIGHT: f32 = 300.0;
 const PATS: [&str; NUM_PATTERNS] = ["A", "B", "C", "D", "E", "F", "G", "H"];
 /// Pattern lengths, in bars.
 const BARS: [f64; 12] = [1.0, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0, 24.0, 32.0, 48.0, 64.0];
+/// A lane's height: at least this, and up to the most when there's room for every lane.
 const LANE_H: f32 = 24.0;
+const LANE_MAX: f32 = 48.0;
 
 /// What the section keeps between frames.
 #[derive(Default)]
@@ -40,6 +43,7 @@ pub struct SeqOut {
 pub fn draw(
     cx: &mut Cx,
     y: f32,
+    height: f32,
     patch: &mut Patch,
     sl: &mut SeqLoop,
     view: &mut SeqView,
@@ -47,7 +51,8 @@ pub fn draw(
     keys_two: bool,
 ) -> SeqOut {
     let mut out = SeqOut::default();
-    cx.section(54.0, y, 1812.0, HEIGHT, "Sequencer");
+    let height = height.max(HEIGHT);
+    cx.section(54.0, y, 1812.0, height, "Sequencer");
     let th = cx.th;
     let (playing, play_pat, pos, queued) = audio.as_ref().map_or((false, 0, 0.0, None), |a| a.shared.seq());
     let mut cmds: Vec<Cmd> = Vec::new();
@@ -250,7 +255,7 @@ pub fn draw(
     }
 
     // The timeline.
-    let screen = Rect::from_min_max(cx.at(540.0, y + 22.0), cx.at(1850.0, y + HEIGHT - 14.0));
+    let screen = Rect::from_min_max(cx.at(540.0, y + 22.0), cx.at(1850.0, y + height - 14.0));
     timeline(cx, screen, patch, cur, playing.then_some(pos), view, keys_two);
 
     if let Some(a) = audio {
@@ -347,7 +352,9 @@ fn timeline(
 
     // The note grid: one row per Keys position, the octave on top.
     let rows = if keys_two { 25 } else { 13 };
-    let grid = Rect::from_min_max(Pos2::new(x0, r.top() + 24.0), Pos2::new(x1, r.top() + 24.0 + 132.0));
+    // The notes get a fifth of any height beyond the smallest; the lanes get the rest.
+    let grid_h = 132.0 + ((r.height() - (HEIGHT - 36.0)) * 0.2).clamp(0.0, 120.0);
+    let grid = Rect::from_min_max(Pos2::new(x0, r.top() + 24.0), Pos2::new(x1, r.top() + 24.0 + grid_h));
     let row_h = grid.height() / rows as f32;
     let ry = |pos: usize| grid.bottom() - (pos.min(rows - 1) as f32 + 1.0) * row_h;
     txt(
@@ -460,11 +467,13 @@ fn timeline(
 
     // Lanes: one per control, named on the left; drag to draw, Shift + drag to rub out.
     let lanes_top = grid.bottom() + 8.0;
-    let visible = (((r.bottom() - 6.0 - lanes_top) / LANE_H).floor() as usize).max(1);
     let ids: Vec<String> = pat["lanes"]
         .as_object()
         .map(|o| o.keys().cloned().collect())
         .unwrap_or_default();
+    let room = r.bottom() - 6.0 - lanes_top;
+    let lane_h = (room / ids.len().max(1) as f32).clamp(LANE_H, LANE_MAX);
+    let visible = ((room / lane_h).floor() as usize).max(1);
     if ids.is_empty() {
         txt(
             "LANES: RECORD A CONTROL (REC + PLAY), OR ADD ONE WITH + LANE",
@@ -474,7 +483,7 @@ fn timeline(
         );
     }
     let lanes_rect = Rect::from_min_max(Pos2::new(r.left(), lanes_top), Pos2::new(r.right(), r.bottom()));
-    if cx.ui.rect_contains_pointer(lanes_rect) {
+    if pointer_over(cx.ui, lanes_rect) {
         let w = widgets::wheel(cx.ui);
         if w < 0.0 {
             view.scroll = (view.scroll + 1).min(ids.len().saturating_sub(visible));
@@ -485,8 +494,8 @@ fn timeline(
     view.scroll = view.scroll.min(ids.len().saturating_sub(visible));
     let mut remove: Option<String> = None;
     for (row, id) in ids.iter().enumerate().skip(view.scroll).take(visible) {
-        let ly = lanes_top + (row - view.scroll) as f32 * LANE_H;
-        let lr = Rect::from_min_max(Pos2::new(x0, ly), Pos2::new(x1, ly + LANE_H - 3.0));
+        let ly = lanes_top + (row - view.scroll) as f32 * lane_h;
+        let lr = Rect::from_min_max(Pos2::new(x0, ly), Pos2::new(x1, ly + lane_h - 3.0));
         let def = params::by_id(id).map(|i| &params::all()[i]);
         let name = def.map_or(id.as_str(), |d| d.name.as_str());
         let selected = view.sel.as_deref() == Some(id.as_str());
@@ -593,6 +602,15 @@ fn timeline(
             Stroke::new(1.5, c),
         );
     }
+}
+
+/// Whether the pointer is over `rect` (in this ui's layer). Unlike `Ui::rect_contains_pointer`, this
+/// works on a layer with a transform of its own (a section in its own window): egui only finds its own
+/// areas under the pointer, so it never reports one of those.
+fn pointer_over(ui: &egui::Ui, rect: Rect) -> bool {
+    let to_global = ui.ctx().layer_transform_to_global(ui.layer_id()).unwrap_or_default();
+    let rect = (to_global * rect).intersect(to_global * ui.clip_rect());
+    ui.input(|i| i.pointer.hover_pos()).is_some_and(|p| rect.contains(p))
 }
 
 fn sort_notes(pat: &mut Value) {

@@ -13,7 +13,7 @@ From testing v0.8.0: the sequencer records the whole performance, the Sequencer 
   - **Expression plates:** each plate's press, height and sideways movement go into lanes (*Filter plate*, *Filter plate height*, and so on). The engine plays them back on top of whatever your hands are doing; take hold of a plate and it's yours until you let go. Plates the sequencer is playing light up in the panel's accent colour, with a ring where it holds them.
   - **Keys slides and pressure:** a note keeps what your hand did while holding it (sliding to other strips or freely with Shift, pressing harder or softer), and plays it back.
   - **Play / Stop** of the drone, the Keys' **octave**, **voices**, **pressure** mode and **LFO wave**, and the reverb's **decay** can be recorded and drawn as lanes too.
-  - **Take**, next to the Length knob: with Take on, a recording doesn't go round the pattern but runs on as one long performance; when you stop, the pattern becomes as long as the take (to the next bar). Patterns can now be up to 256 bars.
+  - **Take**, next to the Length knob: with Take on, a recording doesn't go round the pattern but runs on as one long performance; when you stop, the pattern becomes as long as the take (to the next bar). Patterns can now be up to 512 bars (almost 23 minutes at 90 BPM).
 - **Sequencer and Looper windows** ([#16](https://github.com/TimsterAudio/Drone-Box/issues/16)): both sections have a **Window** tab, like the plates and the Keys, with **Pin** and **Dock**, and remember their size and place.
 
 ### Fixed

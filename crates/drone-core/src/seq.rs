@@ -24,10 +24,11 @@ use crate::params::{self, ParamDef};
 use serde_json::{json, Map, Value};
 
 pub const NUM_PATTERNS: usize = 8;
-/// The longest pattern, in beats (256 bars: a long take).
-pub const MAX_LEN: f64 = 1024.0;
-const MAX_NOTES: usize = 4096;
-const MAX_POINTS: usize = 20_000;
+/// The longest pattern, in beats (512 bars: a long take, 22¾ minutes at 90 BPM, 1 h 42 at 20).
+pub const MAX_LEN: f64 = 2048.0;
+/// The most notes in a pattern, and points in a lane (a point every 40 ms for the longest take).
+const MAX_NOTES: usize = 16_384;
+const MAX_POINTS: usize = 160_000;
 /// The most moves one note keeps.
 pub const MAX_MOVES: usize = 1024;
 /// Quantise grids: (id, name, beats; 0 for off).

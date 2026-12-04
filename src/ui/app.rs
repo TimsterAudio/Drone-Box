@@ -749,6 +749,12 @@ impl eframe::App for DroneApp {
         if let Some(a) = self.audio.as_ref() {
             self.sl.notes(&log, &mut self.patch, a, now());
         }
+        // The plates, likewise (and a plate in your hand takes over from its lanes).
+        if let Some(a) = self.audio.as_mut() {
+            let at = self.perf.expr.positions();
+            self.perf.expr.seq = super::seqloop::lane_plates(a);
+            self.sl.plates(&at, &mut self.patch, a, now());
+        }
         self.windows(ui.ctx());
         self.sync_engine();
     }

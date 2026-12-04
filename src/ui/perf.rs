@@ -644,46 +644,22 @@ impl KeysUi {
 
 // ---------------------------------------------------------------- expression plates
 
-const OSC_Y: [(&str, &str); 5] = [
-    ("fold", "Fold"),
-    ("fm", "FM"),
-    ("level", "Swell"),
-    ("det", "Detune"),
-    ("drift", "Drift"),
-];
-const OSC_X: [(&str, &str); 4] = [("bend", "Bend"), ("pan", "Pan"), ("det", "Detune"), ("off", "Off")];
-const PLATES: usize = NUM_OSC + 3;
-/// What an axis of a plate can play: (id, name).
-type Choices = &'static [(&'static str, &'static str)];
+use expr::{PlatePos, PLATES};
 
-/// A plate's title, subtitle and what height and sideways can play.
-fn plate_spec(i: usize) -> (String, Choices, Choices) {
-    match i {
-        i if i < NUM_OSC => (format!("OSC {}", i + 1), &OSC_Y, &OSC_X),
-        6 => (
-            "Filter".into(),
-            &[("cut", "Cutoff")],
-            &[("res", "Reso"), ("off", "Off")],
-        ),
-        7 => (
-            "Space".into(),
-            &[("throw", "Throw")],
-            &[("bal", "Dly / Rev"), ("off", "Off")],
-        ),
-        _ => (
-            "Bloom".into(),
-            &[("bloom", "Bloom")],
-            &[("bend", "Bend"), ("off", "Off")],
-        ),
-    }
+/// A plate's title, and what height and sideways can play.
+fn plate_spec(i: usize) -> (String, expr::Choices, expr::Choices) {
+    let (ys, xs) = expr::plate_axes(i);
+    let title = if i < NUM_OSC {
+        format!("OSC {}", i + 1)
+    } else {
+        expr::plate_name(i)
+    };
+    (title, ys, xs)
 }
 
-/// What a plate's axis plays, checked against its choices (the first if it isn't one of them).
+/// What a plate's axis plays.
 fn plate_axis(p: &Patch, i: usize, axis: &str) -> &'static str {
-    let (_, ys, xs) = plate_spec(i);
-    let opts = if axis == "y" { ys } else { xs };
-    let cur = p.expr["plates"][i][axis].as_str().unwrap_or("");
-    opts.iter().find(|o| o.0 == cur).map_or(opts[0].0, |o| o.0)
+    expr::plate_axis(p, i, axis == "y")
 }
 
 #[derive(Clone, Copy)]
@@ -693,7 +669,6 @@ struct PlateState {
     y: f64,
     x: f64,
     px: f64,
-    t0: f64,
 }
 
 struct PlateGesture {
@@ -708,9 +683,10 @@ struct PlateGesture {
 pub struct ExprUi {
     state: [Option<PlateState>; PLATES],
     held: HashMap<u64, PlateGesture>,
-    /// Offsets that have been played: they return to 0 over the Return time.
-    used: [bool; expr::N],
+    mixer: expr::PlateMixer,
     sent: Option<ExprVals>,
+    /// Where the sequencer holds the plates while it plays (shown when your hand isn't on one).
+    pub seq: [PlatePos; PLATES],
     rects: [Rect; PLATES],
 }
 
@@ -719,75 +695,12 @@ impl Default for ExprUi {
         ExprUi {
             state: [None; PLATES],
             held: HashMap::new(),
-            used: [false; expr::N],
+            mixer: expr::PlateMixer::default(),
             sent: None,
+            seq: [PlatePos::default(); PLATES],
             rects: [Rect::NOTHING; PLATES],
         }
     }
-}
-
-/// Each plate's offsets: (offset index, value). y is 0..1 (height), x is -1..1 (sideways).
-fn contrib(p: &Patch, solo: u8, i: usize, y: f64, x: f64) -> Vec<(usize, f64)> {
-    let mut out = Vec::new();
-    let e = &p.expr;
-    let (py, px) = (plate_axis(p, i, "y"), plate_axis(p, i, "x"));
-    let open_cents = |f: f64| (1200.0 * (18000.0 / f.max(20.0)).log2()).max(0.0);
-    if i < NUM_OSC {
-        let o = &p.oscs[i];
-        let audible = if solo != 0 { solo & (1 << i) != 0 } else { o.on };
-        let base = if audible { o.level } else { 0.0 };
-        let at = |f: usize| expr::osc(i, f);
-        if py == "level" {
-            out.push((at(expr::LEVEL), (1.0 - base) * y));
-        } else if e["swell"].as_bool().unwrap_or(true) {
-            out.push((at(expr::LEVEL), (0.8 - base).max(0.0))); // pressing brings the oscillator in
-        }
-        match py {
-            "fold" => out.push((at(expr::FOLD), (1.0 - o.fold) * y)),
-            "fm" => {
-                let f = o.fm + (1.0 - o.fm) * y;
-                out.push((at(expr::FM), (f * f - o.fm * o.fm) * 4.0));
-            }
-            "det" => out.push((at(expr::DET), y * 25.0)),
-            "drift" => out.push((at(expr::DRIFT), y * 20.0)),
-            _ => {}
-        }
-        match px {
-            "bend" => out.push((at(expr::DET), x * 50.0)),
-            "det" => out.push((at(expr::DET), x * 25.0)),
-            "pan" => out.push((at(expr::PAN), x)),
-            _ => {}
-        }
-    } else if i == NUM_OSC {
-        out.push((expr::F_CUT, y * open_cents(p.filter.cutoff)));
-        if px == "res" {
-            out.push((expr::F_RES, x * 6.0));
-            out.push((expr::F_LRES, x * 0.4));
-        }
-    } else if i == NUM_OSC + 1 {
-        // Space: a dub-style throw. The dry drone ducks while the sends rise past the panel's maximum and
-        // the delay feedback climbs, so the sound moves into the space; let go and it rings out.
-        let bal = if px == "bal" { x } else { 0.0 };
-        let fd = if bal < 0.0 { 1.0 + bal } else { 1.0 };
-        let fr = if bal > 0.0 { 1.0 - bal } else { 1.0 };
-        out.push((expr::SP_DRY, -0.6 * y));
-        out.push((expr::SP_DLY, y * (1.3 - p.delay.mix).max(0.0) * fd));
-        out.push((expr::SP_FB, y * (0.85 - p.delay.feedback).max(0.0) * fd));
-        out.push((expr::SP_REV, y * (1.6 - p.reverb.mix).max(0.0) * fr));
-    } else {
-        // Bloom: fold, filter and reverb together.
-        for (j, o) in p.oscs.iter().enumerate() {
-            out.push((expr::osc(j, expr::FOLD), 0.5 * y * (1.0 - o.fold)));
-        }
-        out.push((expr::F_CUT, 0.6 * y * open_cents(p.filter.cutoff)));
-        out.push((expr::SP_REV, 0.5 * y * (1.0 - p.reverb.mix)));
-        if px == "bend" {
-            for j in 0..NUM_OSC {
-                out.push((expr::osc(j, expr::DET), x * 30.0));
-            }
-        }
-    }
-    out
 }
 
 /// The text a plate shows for an axis value.
@@ -829,40 +742,28 @@ impl ExprUi {
     /// Every plate's offsets, for the engine. A plate rises with the Attack time just after it's pressed,
     /// then follows the hand closely; a released plate's offsets return over the Return time.
     pub fn apply(&mut self, p: &Patch, solo: u8, now: f64, cmds: &mut Vec<Cmd>) {
-        let e = &p.expr;
-        let attack = num(e, "attack", 0.3);
-        let ret = num(e, "ret", 1.5);
-        let mut vals = ExprVals::default();
-        let mut set = [false; expr::N];
-        for i in 0..PLATES {
-            let Some(st) = self.state[i].filter(|s| s.on) else {
-                continue;
-            };
-            let tc = if now - st.t0 < attack {
-                (attack / 4.0).max(0.01)
-            } else {
-                0.03
-            };
-            for (k, v) in contrib(p, solo, i, st.y, st.x) {
-                self.used[k] = true;
-                if !set[k] {
-                    set[k] = true;
-                    vals.v[k] = 0.0;
-                    vals.tc[k] = tc as f32;
-                }
-                vals.v[k] += v as f32;
-                vals.tc[k] = vals.tc[k].min(tc as f32);
-            }
-        }
-        for ((tc, set), used) in vals.tc.iter_mut().zip(set).zip(self.used) {
-            if !set && used {
-                *tc = (ret / 4.0).max(0.01) as f32;
-            }
-        }
+        let q = drone_core::engine::Params::from_patch(p);
+        let audible = |i: usize| if solo != 0 { solo & (1 << i) != 0 } else { p.oscs[i].on };
+        let (vals, _) = self.mixer.mix(&q, audible, &self.positions(), now);
         if self.sent != Some(vals) {
             self.sent = Some(vals);
             cmds.push(Cmd::Expr(vals));
         }
+    }
+
+    /// Where your hands hold the plates (a plate latched with Hold counts as held).
+    pub fn positions(&self) -> [PlatePos; PLATES] {
+        let mut out = [PlatePos::default(); PLATES];
+        for (o, s) in out.iter_mut().zip(self.state) {
+            if let Some(s) = s.filter(|s| s.on) {
+                *o = PlatePos {
+                    on: true,
+                    y: s.y,
+                    x: s.x,
+                };
+            }
+        }
+        out
     }
 
     /// Let go of every held plate (Clear, or switching to Spring).
@@ -881,7 +782,7 @@ impl ExprUi {
     }
 
     /// Mouse, pen and touch on the plates: each contact plays one plate.
-    pub fn gesture(&mut self, c: &Contact, p: &Patch, now: f64, lcd: &mut Option<(String, String)>) -> bool {
+    pub fn gesture(&mut self, c: &Contact, p: &Patch, lcd: &mut Option<(String, String)>) -> bool {
         match c.phase {
             Phase::Start => {
                 let Some(i) = (0..PLATES).find(|&i| self.rects[i].contains(c.pos)) else {
@@ -903,7 +804,6 @@ impl ExprUi {
                     y,
                     x,
                     px,
-                    t0: if was_held { 0.0 } else { now },
                 });
                 self.held.insert(
                     c.id,
@@ -1240,6 +1140,18 @@ impl Perf {
             metal(&painter, sr);
             let st = self.expr.state[i].filter(|s| s.on);
             let amber = Color32::from_rgb(0xf0, 0xb0, 0x30);
+            let sq = self.expr.seq[i];
+            if st.is_none() && sq.on {
+                // The sequencer is playing this plate.
+                let c = th.accent;
+                glow(&painter, sr, sq.y as f32, c);
+                let fx = sr.left() + sr.width() * (sq.x as f32 + 1.0) / 2.0;
+                painter.circle_stroke(
+                    Pos2::new(fx, sr.bottom() - sr.height() * sq.y as f32),
+                    6.0,
+                    Stroke::new(1.5, c),
+                );
+            }
             if let Some(s) = st {
                 glow(&painter, sr, s.y as f32, amber);
                 let fx = sr.left() + sr.width() * s.px as f32;
@@ -1898,7 +1810,7 @@ impl Perf {
             }
             if show.0 {
                 let mut lcd = None;
-                let used = self.expr.gesture(c, p, out.now, &mut lcd);
+                let used = self.expr.gesture(c, p, &mut lcd);
                 if let Some((a, b)) = lcd {
                     out.show(a, b);
                 }

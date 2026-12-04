@@ -113,6 +113,10 @@ pub struct Params {
     /// sequencer's).
     pub keys_octave: f64,
     pub keys_tune: [f64; NUM_KEYS],
+    /// The plates' settings, and where the sequencer holds them (the panel's own hands on the plates
+    /// arrive as offsets instead, `Engine::set_expr`).
+    pub expr: expr::ExprCfg,
+    pub plates: [expr::PlatePos; expr::PLATES],
 }
 
 /// The Keys' intervals as ratios: the twelve, then the octave.
@@ -214,6 +218,8 @@ impl Params {
             volume: p.master.volume,
             keys: KeysParams::from_value(&p.keys),
             fx: FxParams::from_value(&p.fx),
+            expr: expr::ExprCfg::from_patch(p),
+            plates: Default::default(),
         }
     }
 }
@@ -290,6 +296,12 @@ pub struct Engine {
     /// The plates' offsets (drift ones aren't glided: drift is a random walk).
     expr: [Smooth; expr::N],
     expr_drift: [f64; NUM_OSC],
+    /// The panel's plate offsets, and the sequencer's plates (worked out here) on top of them.
+    expr_live: ExprVals,
+    expr_seq: ExprVals,
+    seq_plates: expr::PlateMixer,
+    /// Sequenced plates are playing, or their offsets are still returning.
+    seq_plates_on: bool,
     fx: FxBank,
     /// The clock the sequencer and looper keep time by.
     pub transport: Transport,
@@ -324,6 +336,10 @@ impl Engine {
             now: 0,
             drone_end: 0,
             solo: 0,
+            expr_live: ExprVals::default(),
+            expr_seq: ExprVals::default(),
+            seq_plates: expr::PlateMixer::default(),
+            seq_plates_on: false,
             voices,
             rng,
             drift_count: 0,
@@ -482,10 +498,47 @@ impl Engine {
         self.master.set(p.volume, 0.03, r);
         self.keys.set_params(&p.keys, self.now);
         self.fx.set(&p.fx);
+        self.seq_plates_changed();
     }
 
-    /// The plates' offsets.
+    /// The plates' offsets (from the panel's hands; the sequencer's are added here).
     pub fn set_expr(&mut self, e: &ExprVals) {
+        self.expr_live = *e;
+        self.push_expr();
+    }
+
+    /// Work out the sequenced plates' offsets again (they moved, the settings did, or an attack ended).
+    fn seq_plates_changed(&mut self) {
+        let any = self.p.plates.iter().any(|p| p.on);
+        if !any && !self.seq_plates_on {
+            return;
+        }
+        let solo = self.solo;
+        let oscs = self.p.oscs;
+        let audible = move |i: usize| if solo != 0 { solo & (1 << i) != 0 } else { oscs[i].on };
+        let now = self.now as f64 / self.rate;
+        let (vals, _) = self.seq_plates.mix(&self.p, audible, &self.p.plates, now);
+        self.expr_seq = vals;
+        self.seq_plates_on = any;
+        self.push_expr();
+        if !any {
+            // Let go: the offsets are on their way back; after this there's nothing to add.
+            self.seq_plates.used = [false; expr::N];
+            self.expr_seq = ExprVals::default();
+        }
+    }
+
+    /// The panel's offsets and the sequencer's together, to glide to.
+    fn push_expr(&mut self) {
+        let mut e = self.expr_live;
+        for k in 0..expr::N {
+            let s = self.expr_seq.v[k];
+            let stc = self.expr_seq.tc[k];
+            if s != 0.0 || stc != ExprVals::default().tc[k] {
+                e.tc[k] = if e.v[k] == 0.0 { stc } else { e.tc[k].min(stc) };
+                e.v[k] += s;
+            }
+        }
         for k in 0..expr::N {
             if k < expr::F_CUT && k % 6 == expr::DRIFT {
                 self.expr_drift[k / 6] = e.v[k] as f64;
@@ -540,6 +593,12 @@ impl Engine {
         self.seq_events();
         self.transport.stop();
         self.auto.fill(f64::NAN);
+        // The sequencer's plates let go (its other controls stay where it left them).
+        if self.p.plates.iter().any(|p| p.on) {
+            let mut eff = self.p;
+            eff.plates = Default::default();
+            self.apply_params(&eff, false);
+        }
     }
 
     pub fn seq_queue(&mut self, pattern: usize) {
@@ -551,6 +610,17 @@ impl Engine {
         self.seq.hold(param, (0.4 * self.rate) as u64);
         if let Some(a) = self.auto.get_mut(param) {
             *a = f64::NAN;
+        }
+        // A hand on a plate takes it from the sequencer straight away.
+        use crate::params::Target::{PlateOn, PlateX, PlateY};
+        if let Some(d) = crate::params::all().get(param) {
+            if let PlateOn(i) | PlateY(i) | PlateX(i) = d.target {
+                if self.p.plates[i] != self.base.plates[i] {
+                    let mut eff = self.p;
+                    eff.plates[i] = self.base.plates[i];
+                    self.apply_params(&eff, false);
+                }
+            }
         }
     }
 
@@ -694,6 +764,12 @@ impl Engine {
         self.seq.tick(self.transport.step());
         self.seq_events();
         self.now += 1;
+        if self.now & 63 == 0
+            && self.seq_plates_on
+            && self.seq_plates.rising(self.p.expr.attack, self.now as f64 / self.rate)
+        {
+            self.seq_plates_changed();
+        }
         if self.now >= self.drift_count {
             self.drift_count = self.now + (DRIFT_PERIOD * self.rate) as u64;
             if self.sounding() {
@@ -1024,6 +1100,40 @@ mod tests {
         assert!(peak(&mut e, 0.2) < 1e-3);
         e.set_params(&base, false);
         assert_eq!(e.p.volume, 0.05);
+    }
+
+    #[test]
+    fn the_sequencer_plays_the_plates() {
+        let p = factory().pop().unwrap(); // Init
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4,
+            "lanes": {"plate.filter.on": [[0, 1], [4, 1]], "plate.filter.y": [[0, 0.5], [4, 0.5]]}}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.play();
+        e.seq_play();
+        peak(&mut e, 0.5);
+        // Half way up the Filter plate opens the cutoff half way to the top, in cents.
+        let want = 0.5 * 1200.0 * (18000.0 / p.filter.cutoff).log2();
+        let cut = e.expr[expr::F_CUT].v;
+        assert!((cut - want).abs() < want * 0.05, "{cut} vs {want}");
+        // The panel's own plates add to it.
+        let mut live = ExprVals::default();
+        live.v[expr::F_CUT] = 100.0;
+        e.set_expr(&live);
+        peak(&mut e, 0.3);
+        assert!((e.expr[expr::F_CUT].v - want - 100.0).abs() < want * 0.05);
+        // A hand on the plate takes it over at once.
+        e.seq_hold(crate::params::plate_params(expr::FILTER_PLATE)[0]);
+        e.set_expr(&ExprVals::default());
+        peak(&mut e, 0.2);
+        assert!(!e.p.plates[expr::FILTER_PLATE].on);
+        // Stopped: the plate lets go and its offset returns.
+        e.seq_play();
+        peak(&mut e, 0.5);
+        assert!(e.p.plates[expr::FILTER_PLATE].on);
+        e.seq_stop();
+        peak(&mut e, 3.0);
+        assert!(e.expr[expr::F_CUT].v.abs() < 1.0, "{}", e.expr[expr::F_CUT].v);
     }
 
     #[test]

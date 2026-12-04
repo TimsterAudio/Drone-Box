@@ -10,6 +10,7 @@
 //!   is allocated here when it first records, and kept here too, for drawing and exporting.
 
 use crate::audio::{Cmd, Running};
+use drone_core::expr::{PlatePos, PLATES};
 use drone_core::looper::{self, LoopBuf, LooperParams, Sync, TrackParams, TRACKS};
 use drone_core::params;
 use drone_core::seq::{self, SeqData, QUANTS};
@@ -125,6 +126,8 @@ pub struct SeqLoop {
     pub bufs: [Option<Arc<LoopBuf>>; TRACKS],
     /// A pattern copied, for Paste.
     pub clip: Option<Value>,
+    /// Where the plates were held last frame.
+    last_plates: [PlatePos; PLATES],
 }
 
 impl SeqLoop {
@@ -207,6 +210,32 @@ impl SeqLoop {
     /// recording, its new value is written into the lane.
     pub fn touched(&mut self, name: &str, patch: &mut Patch, audio: &mut Running, now: f64) {
         let Some(i) = params::by_name(name) else { return };
+        let v = params::all()[i].get(patch);
+        self.touch_param(i, v, patch, audio, now);
+    }
+
+    /// Your hands on the plates, every frame: while the sequencer plays, a plate you hold stands its
+    /// lanes back, and while it records, the plate's pressed, height and sideways go into them.
+    pub fn plates(&mut self, at: &[PlatePos; PLATES], patch: &mut Patch, audio: &mut Running, now: f64) {
+        let last = std::mem::replace(&mut self.last_plates, *at);
+        if !audio.shared.seq().0 {
+            return;
+        }
+        for (i, (p, was)) in at.iter().zip(last).enumerate() {
+            if !p.on && !was.on {
+                continue;
+            }
+            let [on, y, x] = params::plate_params(i);
+            self.touch_param(on, if p.on { 1.0 } else { 0.0 }, patch, audio, now);
+            if p.on {
+                self.touch_param(y, p.y, patch, audio, now);
+                self.touch_param(x, p.x, patch, audio, now);
+            }
+        }
+    }
+
+    /// Parameter `i` was moved to `v` (see `touched`).
+    fn touch_param(&mut self, i: usize, v: f64, patch: &mut Patch, audio: &mut Running, now: f64) {
         let (playing, pattern, pos, _) = audio.shared.seq();
         if !playing {
             return;
@@ -217,7 +246,6 @@ impl SeqLoop {
             return;
         }
         let d = &params::all()[i];
-        let v = d.get(patch);
         write_lane(
             patch,
             pattern,
@@ -348,6 +376,26 @@ impl SeqLoop {
         // The engine sends its own handle back to be freed; this one goes now.
         self.bufs[k] = None;
     }
+}
+
+/// Where the sequencer's lanes hold the plates (none while it's stopped).
+pub fn lane_plates(audio: &Running) -> [PlatePos; PLATES] {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut out = [PlatePos::default(); PLATES];
+    if !audio.shared.seq_playing.load(Relaxed) {
+        return out;
+    }
+    let get = |k: usize| audio.shared.lanes.get(k).map(|s| f64::from_bits(s.load(Relaxed)));
+    for (i, o) in out.iter_mut().enumerate() {
+        let [on, y, x] = params::plate_params(i);
+        let v = |k| get(k).filter(|v| !v.is_nan());
+        *o = PlatePos {
+            on: v(on).is_some_and(|v| v >= 0.5),
+            y: v(y).unwrap_or(0.0),
+            x: v(x).unwrap_or(0.0),
+        };
+    }
+    out
 }
 
 /// Beats per second in the patch's sequencer time.

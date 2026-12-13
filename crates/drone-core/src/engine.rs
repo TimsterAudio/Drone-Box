@@ -73,6 +73,9 @@ pub struct OscParams {
     pub fm: f64,
 }
 
+/// How long a synced LFO takes to round off a jump (the time constant, in seconds).
+pub const SYNC_DECLICK: f64 = 0.0015;
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct LfoParams {
     pub target: u8,
@@ -282,6 +285,9 @@ pub struct Engine {
     lfo_rate: [Smooth; 2],
     /// Each LFO's last value, before its depth (-1..1).
     lfo_out: [f64; 2],
+    /// A synced LFO's value after its de-click (`SYNC_DECLICK`), and that one-pole's coefficient.
+    lfo_soft: [f64; 2],
+    declick: f64,
     lfo_amt: [Smooth; 2],
     amp: Smooth,
     env: Smooth,
@@ -368,6 +374,8 @@ impl Engine {
             lfo: [Lfo::default(); 2],
             lfo_rate: [Smooth::new(440.0); 2],
             lfo_out: [0.0; 2],
+            lfo_soft: [0.0; 2],
+            declick: 1.0 - (-1.0 / (SYNC_DECLICK * rate)).exp(),
             lfo_amt: [Smooth::new(0.0); 2],
             amp: Smooth::new(1.0),
             env: Smooth::new(0.0),
@@ -822,6 +830,15 @@ impl Engine {
                 self.lfo[i].tick(l.shape, rate, self.inv_rate)
             };
             self.lfo_out[i] = raw;
+            // A synced saw or square jumps on the beat; round the jump off so the pump and the gate
+            // don't click. (Free LFOs run as in the browser, untouched.)
+            let raw = if l.sync {
+                self.lfo_soft[i] += (raw - self.lfo_soft[i]) * self.declick;
+                self.lfo_soft[i]
+            } else {
+                self.lfo_soft[i] = raw;
+                raw
+            };
             let y = raw * self.lfo_amt[i].step();
             match l.target {
                 LFO_FILTER => f_cents += y,
@@ -1175,6 +1192,13 @@ mod tests {
             e.tick(); // beat 2.25: the second half of the bar
         }
         assert_eq!(e.lfo_out[1], -1.0);
+        // What reaches the sound has no jumps: the saw's drop is rounded off over a few milliseconds.
+        let mut last = e.lfo_soft[0];
+        for _ in 0..48000 {
+            e.tick();
+            assert!((e.lfo_soft[0] - last).abs() < 0.03, "{last} {}", e.lfo_soft[0]);
+            last = e.lfo_soft[0];
+        }
         // A faster tempo, a faster LFO.
         let sq = crate::seq::normalize(&serde_json::json!({"bpm": 240, "patterns": [{"len": 4}]}));
         e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));

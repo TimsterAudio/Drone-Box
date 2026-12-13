@@ -34,7 +34,8 @@ use crate::fx::{FxBank, FxParams};
 use crate::keys::{Keys, KeysParams, MAX_VOICES};
 use crate::looper::{self, LoopBuf, Looper, LooperParams};
 use crate::patch::{
-    index_of, parse_ratio, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_KEYS, NUM_OSC, WAVES,
+    index_of, parse_ratio, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_BEATS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES,
+    LFO_TARGETS, NOISE_COLOURS, NUM_KEYS, NUM_OSC, WAVES,
 };
 use crate::seq::{self, SeqData, Sequencer};
 use crate::transport::Transport;
@@ -78,6 +79,9 @@ pub struct LfoParams {
     pub shape: u8,
     pub rate: f64,
     pub depth: f64,
+    /// Tempo-synced: one cycle every `LFO_DIV_BEATS[div]` beats, locked to the Transport while it plays.
+    pub sync: bool,
+    pub div: u8,
 }
 
 /// Everything the engine needs from a patch, as plain numbers (no strings), so it can be copied to the
@@ -185,6 +189,8 @@ impl Params {
             shape: pick(&LFO_SHAPES, &p.lfos[i].shape, 0),
             rate: p.lfos[i].rate,
             depth: p.lfos[i].depth,
+            sync: p.lfos[i].sync,
+            div: pick(&LFO_DIVS, &p.lfos[i].div, LFO_DIV_DEFAULT_INDEX),
         };
         let mut keys_tune = [0.0; NUM_KEYS];
         if let Some(t) = p.keys["tune"].as_array() {
@@ -274,6 +280,8 @@ pub struct Engine {
     coef_count: u32,
     lfo: [Lfo; 2],
     lfo_rate: [Smooth; 2],
+    /// Each LFO's last value, before its depth (-1..1).
+    lfo_out: [f64; 2],
     lfo_amt: [Smooth; 2],
     amp: Smooth,
     env: Smooth,
@@ -359,6 +367,7 @@ impl Engine {
             coef_count: 0,
             lfo: [Lfo::default(); 2],
             lfo_rate: [Smooth::new(440.0); 2],
+            lfo_out: [0.0; 2],
             lfo_amt: [Smooth::new(0.0); 2],
             amp: Smooth::new(1.0),
             env: Smooth::new(0.0),
@@ -800,7 +809,20 @@ impl Engine {
         for i in 0..2 {
             let l = self.p.lfos[i];
             let rate = self.lfo_rate[i].step();
-            let y = self.lfo[i].tick(l.shape, rate, self.inv_rate) * self.lfo_amt[i].step();
+            let raw = if l.sync {
+                let beats = LFO_DIV_BEATS[(l.div as usize).min(LFO_DIV_BEATS.len() - 1)];
+                if self.transport.playing {
+                    // Locked to the beat. The saw is offset half a cycle so its drop lands on the beat.
+                    let off = if l.shape == 3 { 0.5 } else { 0.0 };
+                    self.lfo[i].at(l.shape, self.transport.beat / beats + off)
+                } else {
+                    self.lfo[i].tick(l.shape, self.transport.bps() / beats, self.inv_rate)
+                }
+            } else {
+                self.lfo[i].tick(l.shape, rate, self.inv_rate)
+            };
+            self.lfo_out[i] = raw;
+            let y = raw * self.lfo_amt[i].step();
             match l.target {
                 LFO_FILTER => f_cents += y,
                 LFO_PITCH => p_cents += y,
@@ -1112,6 +1134,63 @@ mod tests {
         assert!(peak(&mut e, 0.2) < 1e-3);
         e.set_params(&base, false);
         assert_eq!(e.p.volume, 0.05);
+    }
+
+    /// A synced LFO keeps time with the Transport: on the beat while it plays (the saw's drop and the
+    /// square's opening land on it), and at the tempo's rate while it's stopped.
+    #[test]
+    fn a_synced_lfo_keeps_time_with_the_transport() {
+        let mut p = factory().pop().unwrap();
+        p.lfos[0].sync = true;
+        p.lfos[0].div = "1/8".into();
+        p.lfos[0].shape = "sawtooth".into();
+        p.lfos[1].sync = true;
+        p.lfos[1].div = "1bar".into();
+        p.lfos[1].shape = "square".into();
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        // Stopped, it runs free at the tempo: a 1/8 at 120 is 4 Hz, 12000 samples a cycle.
+        let mut last = 0.0;
+        let mut drops = vec![];
+        for n in 0..48000 {
+            e.tick();
+            if e.lfo_out[0] < last - 1.0 {
+                drops.push(n);
+            }
+            last = e.lfo_out[0];
+        }
+        assert_eq!(drops.len(), 4, "{drops:?}");
+        assert!(drops.windows(2).all(|w| w[1] - w[0] == 12000), "{drops:?}");
+        // Playing, the phase comes from the beat, whatever it was before.
+        e.seq_play();
+        e.tick();
+        assert!(e.lfo_out[0] < -0.99, "the saw drops on the beat: {}", e.lfo_out[0]);
+        assert_eq!(e.lfo_out[1], 1.0, "the square opens on the bar");
+        for _ in 0..6000 {
+            e.tick(); // a quarter of a beat on: halfway through the 1/8
+        }
+        assert!(e.lfo_out[0].abs() < 1e-3, "{}", e.lfo_out[0]);
+        for _ in 0..42000 {
+            e.tick(); // beat 2.25: the second half of the bar
+        }
+        assert_eq!(e.lfo_out[1], -1.0);
+        // A faster tempo, a faster LFO.
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 240, "patterns": [{"len": 4}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_stop();
+        let (mut drops, mut last) = (vec![], e.lfo_out[0]);
+        for n in 0..48000 {
+            e.tick();
+            if e.lfo_out[0] < last - 1.0 {
+                drops.push(n);
+            }
+            last = e.lfo_out[0];
+        }
+        assert!(
+            drops.len() >= 7 && drops.windows(2).all(|w| w[1] - w[0] == 6000),
+            "{drops:?}"
+        );
     }
 
     #[test]

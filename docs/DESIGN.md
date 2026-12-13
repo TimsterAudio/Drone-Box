@@ -107,7 +107,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 |---|---|
 | Red `K_RED` | Play / Stop (transport) |
 | Orange `K_ORANGE` | Mute, filter type (drone and Keys), Keys Tune |
-| Yellow `K_YELLOW` | Solo, LFO destination, Random, Keys Latch |
+| Yellow `K_YELLOW` | Solo, LFO destination and Sync, Random, Keys Latch |
 | Cream `K_CREAM` | LFO wave (drone and Keys), noise colour, Keys Voices and Pressure, Save, Export, Import |
 | Grey `K_GREY` | Delete, and the Knobs, Audio and View switches (utility) |
 
@@ -117,6 +117,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 - The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Look and colours menus, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
+- An LFO's **Sync** key sits at the end of its Wave row, a key's width apart. While it's lit, the Rate fader turns into a division fader (13 steps, 4 bars to 1/32) under the same "Rate" legend, and its readout shows the note length; the fader keeps its own position for each, so turning Sync off finds the free rate where it was.
 - **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)
 - **View › Play** adds the **Performance** block under row 3: the expression plates and the Keys (the sequencer joins them in step 3), switched by the Expression and Keys tabs on its top edge (at least one stays on). A **Controls** tab (first on that edge) hides row 3 for room; it's a choice, never the default. The Play view is taller than 900 (about 1,430 with everything shown), and scales to fit the window like the Panel view.
 - **Windows:** a **Window** tab on the Looper, Expression and Keys sections (the first one's sits beside the show/hide tabs) opens that section in its own window. The window draws the section at its design size (its height plus 40, 1852 wide) scaled to fit, with **Pin** (stay on top: on by default for the plates and the Keys, off for the Sequencer and the Looper) and **Dock** tabs on its top edge. Closing it docks it. The windows stay open in either view.

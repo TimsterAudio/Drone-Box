@@ -9,7 +9,10 @@
 use crate::engine::Params;
 use crate::fx::FX_KINDS;
 use crate::keys::{KEYS_FILTERS, PRESSURE};
-use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, RATIOS, WAVES};
+use crate::patch::{
+    index_of, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC,
+    RATIOS, WAVES,
+};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
@@ -37,6 +40,9 @@ pub enum Target {
     LfoShape(usize),
     LfoRate(usize),
     LfoDepth(usize),
+    /// Tempo sync on or off, and the division it keeps time in (an index into `LFO_DIVS`).
+    LfoSync(usize),
+    LfoDiv(usize),
     FilterType,
     Cutoff,
     Resonance,
@@ -172,6 +178,8 @@ impl ParamDef {
             LfoShape(i) => idx(&LFO_SHAPES, &p.lfos[i].shape),
             LfoRate(i) => p.lfos[i].rate,
             LfoDepth(i) => p.lfos[i].depth,
+            LfoSync(i) => p.lfos[i].sync as u8 as f64,
+            LfoDiv(i) => index_of(&LFO_DIVS, &p.lfos[i].div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64,
             FilterType => idx(&FILTER_TYPES, &p.filter.kind),
             Cutoff => p.filter.cutoff,
             Resonance => p.filter.q,
@@ -231,6 +239,8 @@ impl ParamDef {
             LfoShape(i) => p.lfos[i].shape = pick(&LFO_SHAPES),
             LfoRate(i) => p.lfos[i].rate = v,
             LfoDepth(i) => p.lfos[i].depth = v,
+            LfoSync(i) => p.lfos[i].sync = v >= 0.5,
+            LfoDiv(i) => p.lfos[i].div = pick(&LFO_DIVS),
             FilterType => p.filter.kind = pick(&FILTER_TYPES),
             Cutoff => p.filter.cutoff = v,
             Resonance => p.filter.q = v,
@@ -304,6 +314,8 @@ impl ParamDef {
             LfoShape(i) => q.lfos[i].shape = u,
             LfoRate(i) => q.lfos[i].rate = v,
             LfoDepth(i) => q.lfos[i].depth = v,
+            LfoSync(i) => q.lfos[i].sync = v >= 0.5,
+            LfoDiv(i) => q.lfos[i].div = u,
             FilterType => q.filter = u,
             Cutoff => q.cutoff = v,
             Resonance => q.q = v,
@@ -593,6 +605,21 @@ fn build() -> Vec<ParamDef> {
             1.0,
             PlateX(i),
         ));
+    }
+    // Added in 0.8.1: tempo-synced LFOs.
+    for i in 0..2 {
+        let (l, name) = (format!("lfo{}", i + 1), format!("LFO {}", i + 1));
+        v.push(ParamDef::new(format!("{l}.sync"), format!("{name} sync"), 0.0, 1.0, LfoSync(i)).steps());
+        v.push(
+            ParamDef::new(
+                format!("{l}.div"),
+                format!("{name} division"),
+                0.0,
+                n(LFO_DIVS.len()),
+                LfoDiv(i),
+            )
+            .steps(),
+        );
     }
     v
 }

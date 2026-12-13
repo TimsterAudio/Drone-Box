@@ -16,7 +16,8 @@ use crate::audio::{self, Cmd, Running};
 use drone_core::dsp::convolver::Convolver;
 use drone_core::dsp::rng::Rng;
 use drone_core::patch::{
-    self, index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NOTE_NAMES, NUM_OSC, RATIOS, WAVES,
+    self, index_of, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS,
+    NOTE_NAMES, NUM_OSC, RATIOS, WAVES,
 };
 use drone_core::Params;
 use egui::text::{LayoutJob, TextFormat};
@@ -1438,8 +1439,8 @@ impl DroneApp {
         if cx.radio(&xs, 719.0, 30.0, cx.th.keys.yellow, &nm("dest"), &labels, &mut t) {
             l.target = LFO_TARGETS[t].0.into();
         }
-        cx.group_label(x + 106.0, 758.0, "Wave");
-        let xs: Vec<f32> = [53.0, 88.0, 124.0, 160.0].iter().map(|v| x + v).collect();
+        cx.group_label(x + 85.0, 758.0, "Wave");
+        let xs: Vec<f32> = [31.0, 67.0, 104.0, 140.0].iter().map(|v| x + v).collect();
         let mut s = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
         for (k, &kx) in xs.iter().enumerate() {
             if cx.key(
@@ -1458,24 +1459,62 @@ impl DroneApp {
             }
             wave_icon(cx.ui.painter(), cx.at(kx, 819.0), k, cx.th.legend);
         }
-        let rate_fmt = |v: f64| {
-            if v < 1.0 {
-                format!("{:.1} s", 1.0 / v)
-            } else {
-                format!("{v:.2} Hz")
+        // Sync: keep time with the tempo; the Rate fader then picks a note length instead.
+        if cx.key(
+            x + 197.0,
+            799.0,
+            30.0,
+            cx.th.keys.yellow,
+            Some(l.sync),
+            "Sync",
+            &format!("lfo{i}sync"),
+        ) {
+            l.sync = !l.sync;
+            cx.touch_lcd(&nm("sync"), if l.sync { "ON" } else { "OFF" });
+        }
+        if l.sync {
+            let mut div = index_of(&LFO_DIVS, &l.div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64;
+            let def = index_of(&LFO_DIVS, &d.div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64;
+            let div_fmt = |v: f64| {
+                LFO_DIVS[(v.round().max(0.0) as usize).min(LFO_DIVS.len() - 1)]
+                    .1
+                    .to_string()
+            };
+            if cx.fader(
+                x + 237.0,
+                694.0,
+                796.0,
+                &nm("division"),
+                "Rate",
+                &mut div,
+                lin(0.0, (LFO_DIVS.len() - 1) as f32, def, 1.0),
+                Some(cx.th.fam_mod),
+                &div_fmt,
+            ) {
+                l.div = LFO_DIVS[(div.round().max(0.0) as usize).min(LFO_DIVS.len() - 1)]
+                    .0
+                    .into();
             }
-        };
-        cx.fader(
-            x + 237.0,
-            694.0,
-            796.0,
-            &nm("rate"),
-            "Rate",
-            &mut l.rate,
-            log(0.005, 12.0, d.rate),
-            Some(cx.th.fam_mod),
-            &rate_fmt,
-        );
+        } else {
+            let rate_fmt = |v: f64| {
+                if v < 1.0 {
+                    format!("{:.1} s", 1.0 / v)
+                } else {
+                    format!("{v:.2} Hz")
+                }
+            };
+            cx.fader(
+                x + 237.0,
+                694.0,
+                796.0,
+                &nm("rate"),
+                "Rate",
+                &mut l.rate,
+                log(0.005, 12.0, d.rate),
+                Some(cx.th.fam_mod),
+                &rate_fmt,
+            );
+        }
         cx.fader(
             x + 305.0,
             694.0,

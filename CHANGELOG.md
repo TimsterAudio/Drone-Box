@@ -6,7 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-From testing v0.8.0: the sequencer records the whole performance, the LFOs can keep time with the tempo, the Sequencer and Looper get their own windows, and the looper stops clicking.
+## [0.8.1] — 2026-12-14
+
+From testing v0.8.0: the sequencer records the whole performance, the LFOs can keep time with the tempo, the panel fills the window's width (and scrolls), the Sequencer and Looper get their own windows, and the looper stops clicking.
 
 ### Added
 - **The sequencer records everything you play** (run the drone, play it live, and the sequencer picks up every part of it):

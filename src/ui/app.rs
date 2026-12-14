@@ -16,7 +16,8 @@ use crate::audio::{self, Cmd, Running};
 use drone_core::dsp::convolver::Convolver;
 use drone_core::dsp::rng::Rng;
 use drone_core::patch::{
-    self, index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NOTE_NAMES, NUM_OSC, RATIOS, WAVES,
+    self, index_of, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS,
+    NOTE_NAMES, NUM_OSC, RATIOS, WAVES,
 };
 use drone_core::Params;
 use egui::text::{LayoutJob, TextFormat};
@@ -37,6 +38,14 @@ pub enum View {
     Play,
 }
 
+/// How the panel meets the window: fill its width and scroll up and down, or shrink to show it whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Fit {
+    #[default]
+    Width,
+    Whole,
+}
+
 /// What's remembered between runs.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -55,6 +64,8 @@ pub struct Saved {
     /// The preset menu's selection: "f:Name" (factory), "u:Name" (yours) or "".
     pub selected: String,
     pub view: View,
+    /// Added in 0.8.1: Fill width (scrolling) unless set to Whole.
+    pub fit: Fit,
     /// The Play view's tabs: the controls row (LFOs to Reverb), the plates and the Keys.
     pub show_ctrl: bool,
     pub show_expr: bool,
@@ -78,6 +89,13 @@ pub struct Saved {
     /// The Effects window: open, and where it was last.
     pub show_fx: bool,
     pub win_fx: Option<WinRect>,
+    /// The Sequencer and the Looper in their own windows: popped out, on top, and where they were last.
+    pub pop_seq: bool,
+    pub pop_loop: bool,
+    pub pin_seq: bool,
+    pub pin_loop: bool,
+    pub win_seq: Option<WinRect>,
+    pub win_loop: Option<WinRect>,
 }
 
 /// A window's place and size, remembered between runs. `x` and `y` are missing where the system
@@ -91,13 +109,15 @@ pub struct WinRect {
 }
 
 impl WinRect {
-    /// A new window's builder, at the remembered place and size (or `size` for the first time).
-    pub fn apply(r: Option<WinRect>, b: egui::ViewportBuilder, size: Vec2) -> egui::ViewportBuilder {
+    /// A new window's builder, at the remembered place and size (or `size` for the first time). egui
+    /// scales a builder's size and place by the panel's `zoom`, so they're divided by it here.
+    pub fn apply(r: Option<WinRect>, b: egui::ViewportBuilder, size: Vec2, zoom: f32) -> egui::ViewportBuilder {
+        let z = zoom.max(0.1);
         match r {
             Some(r) => {
-                let b = b.with_inner_size(Vec2::new(r.w, r.h));
+                let b = b.with_inner_size(Vec2::new(r.w, r.h) / z);
                 match (r.x, r.y) {
-                    (Some(x), Some(y)) => b.with_position(Pos2::new(x, y)),
+                    (Some(x), Some(y)) => b.with_position(Pos2::new(x, y) / z),
                     _ => b,
                 }
             }
@@ -105,33 +125,41 @@ impl WinRect {
         }
     }
 
-    /// The window this viewport is in now, if it's showing normally (not minimized or full screen). In
-    /// the window system's units, as a builder takes them: egui's points here include the panel's zoom.
+    /// The window this viewport is in now, if it's showing normally (not minimized or full screen), in
+    /// the window system's units, as a builder takes them. egui's points here are scaled by this
+    /// window's own pixels-per-point (which includes the panel's zoom), so they're converted back with
+    /// the scale this very input was measured in.
     pub fn current(ctx: &egui::Context) -> Option<WinRect> {
-        let z = ctx.zoom_factor();
         ctx.input(|i| {
             let v = i.viewport();
             if v.minimized == Some(true) || v.fullscreen == Some(true) {
                 return None;
             }
+            let native = v.native_pixels_per_point.unwrap_or(1.0).max(0.1);
+            let k = i.pixels_per_point / native;
             let inner = v.inner_rect?;
             let outer = v.outer_rect;
             // Whole units, so tiny rounding differences don't count as a move.
             Some(WinRect {
-                x: outer.map(|o| (o.min.x * z).round()),
-                y: outer.map(|o| (o.min.y * z).round()),
-                w: (inner.width() * z).round(),
-                h: (inner.height() * z).round(),
+                x: outer.map(|o| (o.min.x * k).round()),
+                y: outer.map(|o| (o.min.y * k).round()),
+                w: (inner.width() * k).round(),
+                h: (inner.height() * k).round(),
             })
         })
     }
 
-    /// The place a window opens at: the remembered one, taken once when it opens (a builder that
-    /// changed every frame would keep moving the window).
-    pub fn opening(snap: &mut Option<Option<WinRect>>, saved: Option<WinRect>) -> Option<WinRect> {
-        *snap.get_or_insert(saved)
+    /// The place a window opens at, and the panel's zoom then: the remembered place, taken once when
+    /// it opens. Both stay fixed while it's open, because egui moves a window whenever its builder
+    /// changes: a builder that followed the zoom would put the window back where it opened each time the
+    /// panel re-zoomed (another section popping out, the main window resizing).
+    pub fn opening(snap: &mut Opening, saved: Option<WinRect>, zoom: f32) -> (Option<WinRect>, f32) {
+        *snap.get_or_insert((saved, zoom))
     }
 }
+
+/// A window's opening place and the zoom then (see `WinRect::opening`); None while it's closed.
+type Opening = Option<(Option<WinRect>, f32)>;
 
 impl Default for Saved {
     fn default() -> Self {
@@ -145,6 +173,7 @@ impl Default for Saved {
             patches: BTreeMap::new(),
             selected: String::new(),
             view: View::Panel,
+            fit: Fit::Width,
             show_ctrl: true,
             show_expr: true,
             show_keys: true,
@@ -161,6 +190,12 @@ impl Default for Saved {
             looper: LoopSettings::default(),
             show_fx: false,
             win_fx: None,
+            pop_seq: false,
+            pop_loop: false,
+            pin_seq: false,
+            pin_loop: false,
+            win_seq: None,
+            win_loop: None,
         }
     }
 }
@@ -178,13 +213,18 @@ impl Saved {
 enum Pop {
     Expr,
     Keys,
+    Seq,
+    Loop,
 }
 
 impl Pop {
+    const ALL: [Pop; 4] = [Pop::Expr, Pop::Keys, Pop::Seq, Pop::Loop];
     fn title(self) -> &'static str {
         match self {
             Pop::Expr => "Expression",
             Pop::Keys => "Keys",
+            Pop::Seq => "Sequencer",
+            Pop::Loop => "Looper",
         }
     }
     /// The window's design size: the section with a margin.
@@ -192,7 +232,57 @@ impl Pop {
         match self {
             Pop::Expr => Vec2::new(1852.0, 258.0),
             Pop::Keys => Vec2::new(1852.0, 310.0),
+            Pop::Seq => Vec2::new(1852.0, seqview::HEIGHT + 40.0),
+            Pop::Loop => Vec2::new(1852.0, loopview::HEIGHT + 40.0),
         }
+    }
+    /// Its place in `open_at` (2 is the Effects window).
+    fn slot(self) -> usize {
+        match self {
+            Pop::Expr => 0,
+            Pop::Keys => 1,
+            Pop::Seq => 3,
+            Pop::Loop => 4,
+        }
+    }
+}
+
+impl Saved {
+    fn shown(&self, p: Pop) -> bool {
+        match p {
+            Pop::Expr => self.show_expr,
+            Pop::Keys => self.show_keys,
+            Pop::Seq => self.show_seq,
+            Pop::Loop => self.show_loop,
+        }
+    }
+    fn popped(&mut self, p: Pop) -> &mut bool {
+        match p {
+            Pop::Expr => &mut self.pop_expr,
+            Pop::Keys => &mut self.pop_keys,
+            Pop::Seq => &mut self.pop_seq,
+            Pop::Loop => &mut self.pop_loop,
+        }
+    }
+    fn pinned(&mut self, p: Pop) -> &mut bool {
+        match p {
+            Pop::Expr => &mut self.pin_expr,
+            Pop::Keys => &mut self.pin_keys,
+            Pop::Seq => &mut self.pin_seq,
+            Pop::Loop => &mut self.pin_loop,
+        }
+    }
+    fn win(&mut self, p: Pop) -> &mut Option<WinRect> {
+        match p {
+            Pop::Expr => &mut self.win_expr,
+            Pop::Keys => &mut self.win_keys,
+            Pop::Seq => &mut self.win_seq,
+            Pop::Loop => &mut self.win_loop,
+        }
+    }
+    /// Shown, in its own window. The Sequencer is only ever a window.
+    fn out(&mut self, p: Pop) -> bool {
+        self.shown(p) && (p == Pop::Seq || *self.popped(p))
     }
 }
 
@@ -244,6 +334,8 @@ pub struct DroneApp {
     monitor: Monitor,
     modal: Option<Modal>,
     show_audio: bool,
+    /// How far the panel is scrolled down, in design units (while it's taller than the window).
+    scroll: f32,
     backends: Vec<String>,
     devices: Vec<audio::DeviceInfo>,
     rng: Rng,
@@ -256,11 +348,11 @@ pub struct DroneApp {
     /// Keys notes played this frame, for recording.
     note_log: Vec<NoteLog>,
     /// Where each window opened this time (see `WinRect::opening`); None while it's closed.
-    open_at: [Option<Option<WinRect>>; 3],
+    open_at: [Opening; 5],
     design: Vec2,
 }
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -300,6 +392,7 @@ impl DroneApp {
             monitor: Monitor::default(),
             modal: None,
             show_audio: false,
+            scroll: 0.0,
             backends: audio::backends(),
             devices: Vec::new(),
             rng: Rng::new(now().to_bits()),
@@ -308,7 +401,7 @@ impl DroneApp {
             seqv: SeqView::default(),
             inputs: Vec::new(),
             note_log: Vec::new(),
-            open_at: [None; 3],
+            open_at: [None; 5],
             design: DESIGN,
             s,
         };
@@ -370,6 +463,11 @@ impl DroneApp {
         self.playing = !self.playing;
         let c = if self.playing { Cmd::Play } else { Cmd::Stop };
         self.send(c);
+        // The sequencer records it too (and stands its own Play / Stop lane back).
+        if let (Some(a), Some(i)) = (self.audio.as_mut(), drone_core::params::by_id("drone.play")) {
+            let v = if self.playing { 1.0 } else { 0.0 };
+            self.sl.touch_param(i, v, &mut self.patch, a, now());
+        }
         if self.audio.is_none() && self.playing {
             self.notify("No audio output: open Audio > Setup to choose one.");
         }
@@ -549,12 +647,82 @@ impl DroneApp {
 
     // ------------------------------------------------------------ frame
 
+    /// The wheel (over the panel, not over a window or menu on top of it), Page Up / Page Down,
+    /// Home and End scroll the panel when it's taller than the window.
+    fn scroll_input(&mut self, ui: &Ui, screen: Rect, over: f32) {
+        if over <= 0.0 {
+            self.scroll = 0.0;
+            return;
+        }
+        let ctx = ui.ctx();
+        let over_panel = ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| ctx.layer_id_at(p) == Some(ui.layer_id()));
+        let mut d = 0.0;
+        if over_panel {
+            d -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        if self.modal.is_none() && !ctx.egui_wants_keyboard_input() {
+            let page = screen.height() * 0.85;
+            ui.input(|i| {
+                if i.key_pressed(Key::PageDown) {
+                    d += page;
+                }
+                if i.key_pressed(Key::PageUp) {
+                    d -= page;
+                }
+                if i.key_pressed(Key::Home) {
+                    d = -f32::INFINITY;
+                }
+                if i.key_pressed(Key::End) {
+                    d = f32::INFINITY;
+                }
+            });
+        }
+        let to = (self.scroll + d).clamp(0.0, over);
+        if to != self.scroll {
+            self.scroll = to;
+            ctx.request_repaint();
+        }
+    }
+
+    /// A thin scrollbar down the window's right edge, in the panel's margin: drag the thumb, or click
+    /// the track to jump there.
+    fn scrollbar(&mut self, ui: &Ui, screen: Rect, over: f32, th: &Theme) {
+        let track = Rect::from_min_max(
+            Pos2::new(screen.max.x - 12.0, screen.min.y + 4.0),
+            Pos2::new(screen.max.x - 4.0, screen.max.y - 4.0),
+        );
+        let frac = screen.height() / (screen.height() + over);
+        let h = (track.height() * frac).max(30.0);
+        let room = track.height() - h;
+        let resp = ui.interact(track, egui::Id::new("panel-scroll"), egui::Sense::click_and_drag());
+        if resp.dragged() {
+            self.scroll = (self.scroll + resp.drag_delta().y * over / room.max(1.0)).clamp(0.0, over);
+        } else if resp.clicked() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                self.scroll = (((p.y - track.min.y - h / 2.0) / room.max(1.0)) * over).clamp(0.0, over);
+            }
+        }
+        let top = track.min.y + room * (self.scroll / over);
+        let thumb = Rect::from_min_size(Pos2::new(track.min.x, top), Vec2::new(track.width(), h));
+        let p = ui.painter();
+        p.rect_filled(track, CornerRadius::same(4), th.legend.gamma_multiply(0.18));
+        let a = if resp.hovered() || resp.dragged() { 0.95 } else { 0.7 };
+        p.rect_filled(thumb, CornerRadius::same(4), th.legend.gamma_multiply(a));
+    }
+
     fn fit_to_window(&self, ui: &Ui) {
         // Lay out at the design size and scale the whole panel to fit.
         let ctx = ui.ctx();
         let zoom = ctx.zoom_factor();
         let screen = ctx.content_rect().size() * zoom;
-        let want = (screen.x / self.design.x).min(screen.y / self.design.y).clamp(0.3, 4.0);
+        let across = screen.x / self.design.x;
+        let want = match self.s.fit {
+            Fit::Width => across,
+            Fit::Whole => across.min(screen.y / self.design.y),
+        }
+        .clamp(0.3, 4.0);
         if (want - zoom).abs() > 0.002 {
             ctx.set_zoom_factor(want);
             ctx.request_repaint();
@@ -567,6 +735,10 @@ impl eframe::App for DroneApp {
         self.fit_to_window(ui);
         if let Some(a) = self.audio.as_ref() {
             self.sl.mirror(&mut self.patch, a, now());
+            // The sequencer's Play / Stop lane starts and stops the drone: follow it.
+            if let Some(v) = self.sl.lane_play(a) {
+                self.playing = v;
+            }
         }
         self.perf.keys.two = self.s.keys_two;
         self.perf.keys.piano = self.s.keys_piano;
@@ -604,7 +776,13 @@ impl eframe::App for DroneApp {
         ui.painter().rect_filled(screen, 0, th.page);
         let lay = self.layout();
         self.design = Vec2::new(DESIGN.x, lay.height);
-        let origin = (screen.center() - self.design / 2.0).max(screen.min);
+        // Taller than the window (Fill width, or a very small window): scroll up and down.
+        let over = (self.design.y - screen.height()).max(0.0);
+        self.scroll_input(ui, screen, over);
+        let mut origin = (screen.center() - self.design / 2.0).max(screen.min);
+        if over > 0.0 {
+            origin.y = screen.min.y - self.scroll;
+        }
         let o = origin.to_vec2();
         draw_panel_bg(ui.painter(), Rect::from_min_size(origin, self.design), &th);
         let contacts = contacts(ui, Space::plain(o), &mut self.perf.mouse_held);
@@ -643,13 +821,15 @@ impl eframe::App for DroneApp {
         if let Some(t) = touch {
             self.touch(&t.name, &t.value);
         }
-        // The plates and the Keys in their own windows (in either view).
-        let mut keyboard = self.keyboard(ui);
-        if self.s.show_expr && self.s.pop_expr {
-            keyboard |= self.popout(ui.ctx(), Pop::Expr, &th);
+        if over > 0.0 {
+            self.scrollbar(ui, screen, over, &th);
         }
-        if self.s.show_keys && self.s.pop_keys {
-            keyboard |= self.popout(ui.ctx(), Pop::Keys, &th);
+        // The sections in their own windows (in either view).
+        let mut keyboard = self.keyboard(ui);
+        for p in Pop::ALL {
+            if self.s.out(p) {
+                keyboard |= self.popout(ui.ctx(), p, &th);
+            }
         }
         if !keyboard {
             // No window has the keyboard: let go of held computer keys.
@@ -660,9 +840,11 @@ impl eframe::App for DroneApp {
         }
         // A closed window opens at its remembered place next time.
         let open = [
-            self.s.show_expr && self.s.pop_expr,
-            self.s.show_keys && self.s.pop_keys,
+            self.s.out(Pop::Expr),
+            self.s.out(Pop::Keys),
             self.s.show_fx,
+            self.s.out(Pop::Seq),
+            self.s.out(Pop::Loop),
         ];
         for (at, open) in self.open_at.iter_mut().zip(open) {
             if !open {
@@ -674,6 +856,12 @@ impl eframe::App for DroneApp {
         let log = std::mem::take(&mut self.note_log);
         if let Some(a) = self.audio.as_ref() {
             self.sl.notes(&log, &mut self.patch, a, now());
+        }
+        // The plates, likewise (and a plate in your hand takes over from its lanes).
+        if let Some(a) = self.audio.as_mut() {
+            let at = self.perf.expr.positions();
+            self.perf.expr.seq = super::seqloop::lane_plates(a);
+            self.sl.plates(&at, &mut self.patch, a, now());
         }
         self.windows(ui.ctx());
         self.sync_engine();
@@ -1344,8 +1532,8 @@ impl DroneApp {
         if cx.radio(&xs, 719.0, 30.0, cx.th.keys.yellow, &nm("dest"), &labels, &mut t) {
             l.target = LFO_TARGETS[t].0.into();
         }
-        cx.group_label(x + 106.0, 758.0, "Wave");
-        let xs: Vec<f32> = [53.0, 88.0, 124.0, 160.0].iter().map(|v| x + v).collect();
+        cx.group_label(x + 85.0, 758.0, "Wave");
+        let xs: Vec<f32> = [31.0, 67.0, 104.0, 140.0].iter().map(|v| x + v).collect();
         let mut s = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
         for (k, &kx) in xs.iter().enumerate() {
             if cx.key(
@@ -1364,24 +1552,62 @@ impl DroneApp {
             }
             wave_icon(cx.ui.painter(), cx.at(kx, 819.0), k, cx.th.legend);
         }
-        let rate_fmt = |v: f64| {
-            if v < 1.0 {
-                format!("{:.1} s", 1.0 / v)
-            } else {
-                format!("{v:.2} Hz")
+        // Sync: keep time with the tempo; the Rate fader then picks a note length instead.
+        if cx.key(
+            x + 197.0,
+            799.0,
+            30.0,
+            cx.th.keys.yellow,
+            Some(l.sync),
+            "Sync",
+            &format!("lfo{i}sync"),
+        ) {
+            l.sync = !l.sync;
+            cx.touch_lcd(&nm("sync"), if l.sync { "ON" } else { "OFF" });
+        }
+        if l.sync {
+            let mut div = index_of(&LFO_DIVS, &l.div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64;
+            let def = index_of(&LFO_DIVS, &d.div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64;
+            let div_fmt = |v: f64| {
+                LFO_DIVS[(v.round().max(0.0) as usize).min(LFO_DIVS.len() - 1)]
+                    .1
+                    .to_string()
+            };
+            if cx.fader(
+                x + 237.0,
+                694.0,
+                796.0,
+                &nm("division"),
+                "Rate",
+                &mut div,
+                lin(0.0, (LFO_DIVS.len() - 1) as f32, def, 1.0),
+                Some(cx.th.fam_mod),
+                &div_fmt,
+            ) {
+                l.div = LFO_DIVS[(div.round().max(0.0) as usize).min(LFO_DIVS.len() - 1)]
+                    .0
+                    .into();
             }
-        };
-        cx.fader(
-            x + 237.0,
-            694.0,
-            796.0,
-            &nm("rate"),
-            "Rate",
-            &mut l.rate,
-            log(0.005, 12.0, d.rate),
-            Some(cx.th.fam_mod),
-            &rate_fmt,
-        );
+        } else {
+            let rate_fmt = |v: f64| {
+                if v < 1.0 {
+                    format!("{:.1} s", 1.0 / v)
+                } else {
+                    format!("{v:.2} Hz")
+                }
+            };
+            cx.fader(
+                x + 237.0,
+                694.0,
+                796.0,
+                &nm("rate"),
+                "Rate",
+                &mut l.rate,
+                log(0.005, 12.0, d.rate),
+                Some(cx.th.fam_mod),
+                &rate_fmt,
+            );
+        }
         cx.fader(
             x + 305.0,
             694.0,
@@ -1557,7 +1783,7 @@ impl DroneApp {
     fn footer(&mut self, cx: &mut Cx, y: f32) {
         let th = cx.th;
         let p = cx.ui.painter();
-        text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
+        text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · wheel scrolls · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
         let mid = match (&self.audio, &self.audio_error) {
             (Some(a), _) => format!("Audio: {}", a.desc),
             (None, Some(e)) => format!("Audio: {e}"),
@@ -1605,12 +1831,9 @@ impl DroneApp {
         let ctrl = self.s.show_ctrl;
         let perf = if ctrl { 881.0 } else { 657.0 };
         let mut y = perf;
-        let seq = self.s.show_seq.then(|| {
-            let at = y;
-            y += seqview::HEIGHT + 21.0;
-            at
-        });
-        let looper = self.s.show_loop.then(|| {
+        // The Sequencer has its own window (its tab opens it); it isn't part of the panel.
+        let seq = None;
+        let looper = (self.s.show_loop && !self.s.pop_loop).then(|| {
             let at = y;
             y += loopview::HEIGHT + 21.0;
             at
@@ -1642,24 +1865,10 @@ impl DroneApp {
         // (show or hide; at least one of the plates and the Keys stays shown), then a Window tab for the
         // first section below.
         if let Some(sy) = lay.seq {
-            let out = seqview::draw(
-                cx,
-                sy,
-                &mut self.patch,
-                &mut self.sl,
-                &mut self.seqv,
-                self.audio.as_mut(),
-                self.s.keys_two,
-            );
-            if out.start_drone && !self.playing {
-                self.toggle_play();
-            }
+            self.seq_section(cx, sy, seqview::HEIGHT);
         }
         if let Some(ly) = lay.looper {
-            let out = loopview::draw(cx, ly, &mut self.s.looper, &mut self.sl, self.audio.as_mut());
-            if out.export {
-                self.export_loops();
-            }
+            self.loop_section(cx, ly);
         }
         let voices = self.audio.as_ref().map(|a| a.shared.key_voices());
         let mut cmds = Vec::new();
@@ -1711,7 +1920,10 @@ impl DroneApp {
                         self.s.pop_keys = false;
                     }
                     3 => self.s.show_seq = !on,
-                    4 => self.s.show_loop = !on,
+                    4 => {
+                        self.s.show_loop = !on;
+                        self.s.pop_loop = false;
+                    }
                     _ => {}
                 }
                 let what = if !on { "Shown" } else { "Hidden" };
@@ -1721,16 +1933,14 @@ impl DroneApp {
         }
         // Each docked section's Window tab: the first's sits by the tabs above, the second's on its own edge.
         let mut first = true;
-        for (which, top) in [(Pop::Expr, lay.expr), (Pop::Keys, lay.keys)] {
+        let tops = [(Pop::Loop, lay.looper), (Pop::Expr, lay.expr), (Pop::Keys, lay.keys)];
+        for (which, top) in tops {
             let Some(top) = top else { continue };
             // By the tabs when the section is at the top of the block; otherwise on its own edge.
             let tx = if first && top == lay.perf { x - 8.0 } else { 1854.0 };
             first = false;
             if tab(cx, tx, top, "Window", false, &format!("window-{which:?}")) {
-                match which {
-                    Pop::Expr => self.s.pop_expr = true,
-                    Pop::Keys => self.s.pop_keys = true,
-                }
+                *self.s.popped(which) = true;
                 cx.touch_lcd(which.title(), "In its own window");
             }
         }
@@ -1744,6 +1954,31 @@ impl DroneApp {
         }
         if let Some((a, b)) = lcd_msg {
             self.touch(&a, &b);
+        }
+    }
+
+    /// The Sequencer section, its top edge at `y`, `h` tall.
+    fn seq_section(&mut self, cx: &mut Cx, y: f32, h: f32) {
+        let out = seqview::draw(
+            cx,
+            y,
+            h,
+            &mut self.patch,
+            &mut self.sl,
+            &mut self.seqv,
+            self.audio.as_mut(),
+            self.s.keys_two,
+        );
+        if out.start_drone && !self.playing {
+            self.toggle_play();
+        }
+    }
+
+    /// The Looper section, its top edge at `y`.
+    fn loop_section(&mut self, cx: &mut Cx, y: f32) {
+        let out = loopview::draw(cx, y, &mut self.s.looper, &mut self.sl, self.audio.as_mut());
+        if out.export {
+            self.export_loops();
         }
     }
 
@@ -1791,8 +2026,8 @@ impl DroneApp {
         let builder = egui::ViewportBuilder::default()
             .with_title("Effects · Drone Box")
             .with_app_id("drone-box");
-        let at = WinRect::opening(&mut self.open_at[2], self.s.win_fx);
-        let builder = WinRect::apply(at, builder, design * 0.8)
+        let (at, zoom) = WinRect::opening(&mut self.open_at[2], self.s.win_fx, ctx.zoom_factor());
+        let builder = WinRect::apply(at, builder, design * 0.8, zoom)
             .with_min_inner_size(design * 0.4)
             .with_icon(crate::icon::icon());
         ctx.show_viewport_immediate(id, builder, |ui, _class| {
@@ -1808,7 +2043,7 @@ impl DroneApp {
             let s = (screen.width() / design.x).min(screen.height() / design.y);
             let shift = screen.center() - design * s / 2.0;
             let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
-            let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("fx-layer"));
+            let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new("fx-layer"));
             ctx.set_transform_layer(layer, t);
             let area = Rect::from_min_size(Pos2::ZERO, design);
             let mut touch = None;
@@ -1833,21 +2068,21 @@ impl DroneApp {
     }
 
     fn popout(&mut self, ctx: &egui::Context, which: Pop, th: &Theme) -> bool {
-        let design = which.design();
-        let pin = match which {
-            Pop::Expr => self.s.pin_expr,
-            Pop::Keys => self.s.pin_keys,
+        let mut design = which.design();
+        // The Sequencer opens tall, to show plenty of lanes.
+        let first = if which == Pop::Seq {
+            Vec2::new(design.x, 640.0)
+        } else {
+            design
         };
+        let pin = *self.s.pinned(which);
         let id = egui::ViewportId::from_hash_of(("pop", which.title()));
-        let (slot, saved) = match which {
-            Pop::Expr => (0, self.s.win_expr),
-            Pop::Keys => (1, self.s.win_keys),
-        };
-        let remembered = WinRect::opening(&mut self.open_at[slot], saved);
+        let saved = *self.s.win(which);
+        let (remembered, zoom) = WinRect::opening(&mut self.open_at[which.slot()], saved, ctx.zoom_factor());
         let builder = egui::ViewportBuilder::default()
             .with_title(format!("{} · Drone Box", which.title()))
             .with_app_id("drone-box");
-        let builder = WinRect::apply(remembered, builder, design * 0.75)
+        let builder = WinRect::apply(remembered, builder, first * 0.75, zoom)
             .with_min_inner_size(design * 0.3)
             .with_icon(crate::icon::icon())
             .with_window_level(if pin {
@@ -1861,10 +2096,7 @@ impl DroneApp {
             set_visuals(&ctx, th);
             // Remember where the window is and how big, for next time.
             if let Some(now) = WinRect::current(&ctx) {
-                let slot = match which {
-                    Pop::Expr => &mut self.s.win_expr,
-                    Pop::Keys => &mut self.s.win_keys,
-                };
+                let slot = self.s.win(which);
                 if *slot != Some(now) {
                     *slot = Some(now);
                 }
@@ -1872,19 +2104,27 @@ impl DroneApp {
             {
                 let screen = ui.max_rect();
                 ui.painter().rect_filled(screen, 0, th.page);
+                if which == Pop::Seq {
+                    // The Sequencer fills its window's width and grows downwards with it: a taller
+                    // window shows more lanes.
+                    design.y = design.y.max(screen.height() * design.x / screen.width());
+                }
                 let s = (screen.width() / design.x).min(screen.height() / design.y);
                 let shift = screen.center() - design * s / 2.0;
                 let t = egui::emath::TSTransform::new(shift.to_vec2(), s);
-                let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new(("pop-layer", which.title())));
+                // Middle, not Background: egui's own root layer is a Background layer too, and if it
+                // sorts above ours its (hover-only) rect stops the hit test there, so keys under it
+                // never get clicked.
+                let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::new(("pop-layer", which.title())));
                 ctx.set_transform_layer(layer, t);
                 // The section's design x runs from 34; its top edge is 24 down.
                 let o = Vec2::new(-34.0, 0.0);
                 let space = Space { o, t };
-                let mouse = match which {
-                    Pop::Expr => &mut self.perf.mouse_expr,
-                    Pop::Keys => &mut self.perf.mouse_keys,
+                let contacts = match which {
+                    Pop::Expr => contacts(ui, space, &mut self.perf.mouse_expr),
+                    Pop::Keys => contacts(ui, space, &mut self.perf.mouse_keys),
+                    Pop::Seq | Pop::Loop => Vec::new(),
                 };
-                let contacts = contacts(ui, space, mouse);
                 let area = Rect::from_min_size(Pos2::ZERO, design);
                 let mut touch = None;
                 let mut dock = false;
@@ -1922,21 +2162,26 @@ impl DroneApp {
                         Pop::Keys => self
                             .perf
                             .draw_keys(&mut cx, 24.0, &mut self.patch, &self.loaded, &mut sink),
+                        Pop::Seq => self.seq_section(&mut cx, 24.0, design.y - 40.0),
+                        Pop::Loop => self.loop_section(&mut cx, 24.0),
                     }
-                    // Dock and Pin on the section's top edge.
-                    let w = tab_width(&cx, "Dock");
-                    dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
+                    // Dock and Pin on the section's top edge (the Sequencer has no Dock: close it).
+                    let w = if which == Pop::Seq {
+                        -6.0
+                    } else {
+                        dock = tab(&mut cx, 1854.0, 24.0, "Dock", false, "dock");
+                        tab_width(&cx, "Dock")
+                    };
                     if tab(&mut cx, 1854.0 - w - 6.0, 24.0, "Pin", pin, "pin") {
-                        match which {
-                            Pop::Expr => self.s.pin_expr = !pin,
-                            Pop::Keys => self.s.pin_keys = !pin,
-                        }
+                        *self.s.pinned(which) = !pin;
                         let what = if pin { "Not on top" } else { "On top" };
                         cx.touch_lcd(&format!("{} window", which.title()), what);
                     }
-                    let show = (which == Pop::Expr, which == Pop::Keys);
-                    self.perf
-                        .gestures(cx.ui, space, &contacts, &mut self.patch, show, &mut sink);
+                    if matches!(which, Pop::Expr | Pop::Keys) {
+                        let show = (which == Pop::Expr, which == Pop::Keys);
+                        self.perf
+                            .gestures(cx.ui, space, &contacts, &mut self.patch, show, &mut sink);
+                    }
                     if which == Pop::Expr {
                         self.perf.expr.apply(&self.patch, self.solo, t_now, sink.cmds);
                     }
@@ -1951,14 +2196,14 @@ impl DroneApp {
                 if let Some(t) = touch {
                     self.touch(&t.name, &t.value);
                 }
-                if which == Pop::Keys {
-                    keyboard = self.keyboard(ui);
-                }
+                // Any section's window plays the Keys from the computer keyboard while it has focus.
+                keyboard = self.keyboard(ui);
                 // Dock, or closing the window, brings the section back into the Play view.
                 if dock || ctx.input(|i| i.viewport().close_requested()) {
-                    match which {
-                        Pop::Expr => self.s.pop_expr = false,
-                        Pop::Keys => self.s.pop_keys = false,
+                    if which == Pop::Seq {
+                        self.s.show_seq = false;
+                    } else {
+                        *self.s.popped(which) = false;
                     }
                 }
             }
@@ -2018,7 +2263,15 @@ impl DroneApp {
         if self.show_audio {
             let mut open = true;
             let mut apply = false;
-            egui::Window::new("Audio").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new("Setup").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+                ui.strong("Panel");
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.s.fit, Fit::Width, "Fill the width (scroll up and down)");
+                    ui.radio_value(&mut self.s.fit, Fit::Whole, "Show it whole");
+                });
+                ui.add_space(6.0);
+                ui.separator();
+                ui.strong("Audio");
                 let a = &mut self.s.audio;
                 egui::Grid::new("audio-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     ui.label("Audio system");

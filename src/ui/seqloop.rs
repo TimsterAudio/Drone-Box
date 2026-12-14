@@ -10,6 +10,7 @@
 //!   is allocated here when it first records, and kept here too, for drawing and exporting.
 
 use crate::audio::{Cmd, Running};
+use drone_core::expr::{PlatePos, PLATES};
 use drone_core::looper::{self, LoopBuf, LooperParams, Sync, TrackParams, TRACKS};
 use drone_core::params;
 use drone_core::seq::{self, SeqData, QUANTS};
@@ -22,8 +23,10 @@ use std::sync::Arc;
 /// A Keys note as the panel played it, for recording.
 #[derive(Clone, Copy, Debug)]
 pub enum NoteLog {
-    /// Note id, Keys position (with any octaves above folded in), pressure.
-    On(u32, usize, f64),
+    /// Note id, Keys position (with any octaves above folded in), pressure, pitch (Hz).
+    On(u32, usize, f64, f64),
+    /// A held note slid (to this pitch) or was pressed harder or softer.
+    Move(u32, f64, f64),
     Off(u32),
 }
 
@@ -103,17 +106,43 @@ struct Touch {
     kept: f64,
 }
 
-/// A note being recorded: its pattern, its index there, and when it started.
+/// A note being recorded: its pattern, where it is there, when it started and at what pitch, and when
+/// its last move was kept (seconds after it started).
 struct RecNote {
     pattern: usize,
     t: f64,
+    pos: usize,
+    oct: i64,
     started: f64,
+    hz: f64,
+    last_move: f64,
+    /// The last move kept: cents and pressure (a hand held still adds nothing).
+    last: (f64, f64),
+}
+
+impl RecNote {
+    /// This note in its pattern.
+    fn find<'a>(&self, patch: &'a mut Patch) -> Option<&'a mut Value> {
+        patch.sequencer["patterns"][self.pattern]["notes"]
+            .as_array_mut()?
+            .iter_mut()
+            .rev()
+            .find(|n| {
+                n["t"].as_f64() == Some(self.t)
+                    && n["pos"].as_u64() == Some(self.pos as u64)
+                    && n["oct"].as_i64() == Some(self.oct)
+            })
+    }
 }
 
 #[derive(Default)]
 pub struct SeqLoop {
     /// Recording (the sequencer's Rec).
     pub rec: bool,
+    /// Take: recording runs on past the pattern's end, and the pattern becomes as long as the take.
+    pub take: bool,
+    /// The take being recorded: its pattern, and how far it has got (beats).
+    taking: Option<(usize, f64)>,
     /// What was last sent to the engine.
     sent: Option<Value>,
     sent_loop: Option<LooperParams>,
@@ -125,6 +154,8 @@ pub struct SeqLoop {
     pub bufs: [Option<Arc<LoopBuf>>; TRACKS],
     /// A pattern copied, for Paste.
     pub clip: Option<Value>,
+    /// Where the plates were held last frame.
+    last_plates: [PlatePos; PLATES],
 }
 
 impl SeqLoop {
@@ -203,10 +234,49 @@ impl SeqLoop {
         }
     }
 
+    /// Where the sequencer's Play / Stop lane has the drone, while it plays one (not just after your
+    /// own press).
+    pub fn lane_play(&self, audio: &Running) -> Option<bool> {
+        use std::sync::atomic::Ordering::Relaxed;
+        let i = params::by_id("drone.play")?;
+        if !audio.shared.seq_playing.load(Relaxed) || self.held.get(&i).is_some_and(|t| crate::ui::app::now() - t < 0.5)
+        {
+            return None;
+        }
+        let v = f64::from_bits(audio.shared.lanes.get(i)?.load(Relaxed));
+        (!v.is_nan()).then_some(v >= 0.5)
+    }
+
     /// A control was touched (by its panel name). While playing, its lane stands back; while
     /// recording, its new value is written into the lane.
     pub fn touched(&mut self, name: &str, patch: &mut Patch, audio: &mut Running, now: f64) {
         let Some(i) = params::by_name(name) else { return };
+        let v = params::all()[i].get(patch);
+        self.touch_param(i, v, patch, audio, now);
+    }
+
+    /// Your hands on the plates, every frame: while the sequencer plays, a plate you hold stands its
+    /// lanes back, and while it records, the plate's pressed, height and sideways go into them.
+    pub fn plates(&mut self, at: &[PlatePos; PLATES], patch: &mut Patch, audio: &mut Running, now: f64) {
+        let last = std::mem::replace(&mut self.last_plates, *at);
+        if !audio.shared.seq().0 {
+            return;
+        }
+        for (i, (p, was)) in at.iter().zip(last).enumerate() {
+            if !p.on && !was.on {
+                continue;
+            }
+            let [on, y, x] = params::plate_params(i);
+            self.touch_param(on, if p.on { 1.0 } else { 0.0 }, patch, audio, now);
+            if p.on {
+                self.touch_param(y, p.y, patch, audio, now);
+                self.touch_param(x, p.x, patch, audio, now);
+            }
+        }
+    }
+
+    /// Parameter `i` was moved to `v` (see `touched`).
+    pub fn touch_param(&mut self, i: usize, v: f64, patch: &mut Patch, audio: &mut Running, now: f64) {
         let (playing, pattern, pos, _) = audio.shared.seq();
         if !playing {
             return;
@@ -217,7 +287,6 @@ impl SeqLoop {
             return;
         }
         let d = &params::all()[i];
-        let v = d.get(patch);
         write_lane(
             patch,
             pattern,
@@ -258,7 +327,7 @@ impl SeqLoop {
         let (q, bps) = (quant(patch), bps(patch));
         for e in log {
             match *e {
-                NoteLog::On(id, pos_k, p) => {
+                NoteLog::On(id, pos_k, p, hz) => {
                     let (mut k, mut oct) = (pos_k, 0);
                     while k > 24 {
                         k -= 12;
@@ -284,27 +353,80 @@ impl SeqLoop {
                         RecNote {
                             pattern,
                             t,
+                            pos: k,
+                            oct,
                             started: now,
+                            hz,
+                            last_move: f64::NEG_INFINITY,
+                            last: (0.0, (p * 1000.0).round() / 1000.0),
                         },
                     );
                 }
+                NoteLog::Move(id, hz, p) => {
+                    // Kept every 30 ms at most: the engine glides between them.
+                    let Some(r) = self.notes.get_mut(&id) else { continue };
+                    let since = now - r.started;
+                    if since - r.last_move < 0.03 {
+                        continue;
+                    }
+                    let cents = (1200.0 * (hz.max(1.0) / r.hz.max(1.0)).log2() * 10.0).round() / 10.0;
+                    let p = (p * 1e3).round() / 1e3;
+                    if (cents, p) == r.last {
+                        continue;
+                    }
+                    r.last_move = since;
+                    r.last = (cents, p);
+                    let mv = json!([(since * bps * 1e4).round() / 1e4, cents, p]);
+                    if let Some(n) = r.find(patch) {
+                        if n["m"].as_array().is_none_or(|m| m.len() < seq::MAX_MOVES) {
+                            if !n["m"].is_array() {
+                                n["m"] = json!([]);
+                            }
+                            if let Some(m) = n["m"].as_array_mut() {
+                                m.push(mv);
+                            }
+                        }
+                    }
+                }
                 NoteLog::Off(id) => {
                     let Some(r) = self.notes.remove(&id) else { continue };
-                    let pat = &mut patch.sequencer["patterns"][r.pattern];
-                    let len = pat["len"].as_f64().unwrap_or(16.0);
+                    let len = patch.sequencer["patterns"][r.pattern]["len"].as_f64().unwrap_or(16.0);
                     let mut d = (now - r.started) * bps;
                     if q > 0.0 {
                         d = (d / q).round().max(1.0) * q;
                     }
                     let d = (d.clamp(0.02, len) * 1e4).round() / 1e4;
-                    if let Some(n) = pat["notes"]
-                        .as_array_mut()
-                        .and_then(|ns| ns.iter_mut().rev().find(|n| n["t"].as_f64() == Some(r.t)))
-                    {
+                    if let Some(n) = r.find(patch) {
                         n["d"] = json!(d);
                     }
                 }
             }
+        }
+    }
+
+    /// Keep a take going (call every frame): while Rec and Take are on and the sequencer plays, the
+    /// pattern runs on to the longest length; when the take ends it's cut to the bar after where it got
+    /// to (a "bar" of 4 s in Free time). Returns the take's length when one has just ended.
+    pub fn take(&mut self, patch: &mut Patch, playing: bool, pattern: usize, pos: f64) -> Option<f64> {
+        match self.taking {
+            None if self.rec && self.take && playing => {
+                let pat = &mut patch.sequencer["patterns"][pattern];
+                pat["len"] = json!(seq::MAX_LEN);
+                self.taking = Some((pattern, pos));
+                None
+            }
+            Some((k, _)) if self.rec && self.take && playing && k == pattern => {
+                self.taking = Some((k, pos));
+                None
+            }
+            Some((k, got)) => {
+                // Ended (or the pattern changed under it).
+                self.taking = None;
+                let len = ((got.max(0.01) / 4.0).ceil() * 4.0).clamp(4.0, seq::MAX_LEN);
+                set_len(&mut patch.sequencer["patterns"][k], len);
+                Some(len)
+            }
+            None => None,
         }
     }
 
@@ -347,6 +469,42 @@ impl SeqLoop {
         audio.send(Cmd::LoopAction(k, looper::Action::Clear));
         // The engine sends its own handle back to be freed; this one goes now.
         self.bufs[k] = None;
+    }
+}
+
+/// Where the sequencer's lanes hold the plates (none while it's stopped).
+pub fn lane_plates(audio: &Running) -> [PlatePos; PLATES] {
+    use std::sync::atomic::Ordering::Relaxed;
+    let mut out = [PlatePos::default(); PLATES];
+    if !audio.shared.seq_playing.load(Relaxed) {
+        return out;
+    }
+    let get = |k: usize| audio.shared.lanes.get(k).map(|s| f64::from_bits(s.load(Relaxed)));
+    for (i, o) in out.iter_mut().enumerate() {
+        let [on, y, x] = params::plate_params(i);
+        let v = |k| get(k).filter(|v| !v.is_nan());
+        *o = PlatePos {
+            on: v(on).is_some_and(|v| v >= 0.5),
+            y: v(y).unwrap_or(0.0),
+            x: v(x).unwrap_or(0.0),
+        };
+    }
+    out
+}
+
+/// Set a pattern's length, dropping what falls past its end.
+pub fn set_len(p: &mut Value, len: f64) {
+    p["len"] = json!(len);
+    if let Some(n) = p["notes"].as_array_mut() {
+        n.retain(|n| n["t"].as_f64().unwrap_or(0.0) < len);
+    }
+    if let Some(lanes) = p["lanes"].as_object_mut() {
+        for pts in lanes.values_mut() {
+            if let Some(a) = pts.as_array_mut() {
+                a.retain(|q| q[0].as_f64().unwrap_or(0.0) <= len);
+            }
+        }
+        lanes.retain(|_, v| v.as_array().is_some_and(|a| !a.is_empty()));
     }
 }
 

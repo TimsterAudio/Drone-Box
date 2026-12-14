@@ -34,7 +34,8 @@ use crate::fx::{FxBank, FxParams};
 use crate::keys::{Keys, KeysParams, MAX_VOICES};
 use crate::looper::{self, LoopBuf, Looper, LooperParams};
 use crate::patch::{
-    index_of, parse_ratio, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_KEYS, NUM_OSC, WAVES,
+    index_of, parse_ratio, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_BEATS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES,
+    LFO_TARGETS, NOISE_COLOURS, NUM_KEYS, NUM_OSC, WAVES,
 };
 use crate::seq::{self, SeqData, Sequencer};
 use crate::transport::Transport;
@@ -72,12 +73,18 @@ pub struct OscParams {
     pub fm: f64,
 }
 
+/// How long a synced LFO takes to round off a jump (the time constant, in seconds).
+pub const SYNC_DECLICK: f64 = 0.0015;
+
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct LfoParams {
     pub target: u8,
     pub shape: u8,
     pub rate: f64,
     pub depth: f64,
+    /// Tempo-synced: one cycle every `LFO_DIV_BEATS[div]` beats, locked to the Transport while it plays.
+    pub sync: bool,
+    pub div: u8,
 }
 
 /// Everything the engine needs from a patch, as plain numbers (no strings), so it can be copied to the
@@ -113,6 +120,10 @@ pub struct Params {
     /// sequencer's).
     pub keys_octave: f64,
     pub keys_tune: [f64; NUM_KEYS],
+    /// The plates' settings, and where the sequencer holds them (the panel's own hands on the plates
+    /// arrive as offsets instead, `Engine::set_expr`).
+    pub expr: expr::ExprCfg,
+    pub plates: [expr::PlatePos; expr::PLATES],
 }
 
 /// The Keys' intervals as ratios: the twelve, then the octave.
@@ -181,6 +192,8 @@ impl Params {
             shape: pick(&LFO_SHAPES, &p.lfos[i].shape, 0),
             rate: p.lfos[i].rate,
             depth: p.lfos[i].depth,
+            sync: p.lfos[i].sync,
+            div: pick(&LFO_DIVS, &p.lfos[i].div, LFO_DIV_DEFAULT_INDEX),
         };
         let mut keys_tune = [0.0; NUM_KEYS];
         if let Some(t) = p.keys["tune"].as_array() {
@@ -214,6 +227,8 @@ impl Params {
             volume: p.master.volume,
             keys: KeysParams::from_value(&p.keys),
             fx: FxParams::from_value(&p.fx),
+            expr: expr::ExprCfg::from_patch(p),
+            plates: Default::default(),
         }
     }
 }
@@ -268,6 +283,11 @@ pub struct Engine {
     coef_count: u32,
     lfo: [Lfo; 2],
     lfo_rate: [Smooth; 2],
+    /// Each LFO's last value, before its depth (-1..1).
+    lfo_out: [f64; 2],
+    /// A synced LFO's value after its de-click (`SYNC_DECLICK`), and that one-pole's coefficient.
+    lfo_soft: [f64; 2],
+    declick: f64,
     lfo_amt: [Smooth; 2],
     amp: Smooth,
     env: Smooth,
@@ -290,6 +310,12 @@ pub struct Engine {
     /// The plates' offsets (drift ones aren't glided: drift is a random walk).
     expr: [Smooth; expr::N],
     expr_drift: [f64; NUM_OSC],
+    /// The panel's plate offsets, and the sequencer's plates (worked out here) on top of them.
+    expr_live: ExprVals,
+    expr_seq: ExprVals,
+    seq_plates: expr::PlateMixer,
+    /// Sequenced plates are playing, or their offsets are still returning.
+    seq_plates_on: bool,
     fx: FxBank,
     /// The clock the sequencer and looper keep time by.
     pub transport: Transport,
@@ -324,6 +350,10 @@ impl Engine {
             now: 0,
             drone_end: 0,
             solo: 0,
+            expr_live: ExprVals::default(),
+            expr_seq: ExprVals::default(),
+            seq_plates: expr::PlateMixer::default(),
+            seq_plates_on: false,
             voices,
             rng,
             drift_count: 0,
@@ -343,6 +373,9 @@ impl Engine {
             coef_count: 0,
             lfo: [Lfo::default(); 2],
             lfo_rate: [Smooth::new(440.0); 2],
+            lfo_out: [0.0; 2],
+            lfo_soft: [0.0; 2],
+            declick: 1.0 - (-1.0 / (SYNC_DECLICK * rate)).exp(),
             lfo_amt: [Smooth::new(0.0); 2],
             amp: Smooth::new(1.0),
             env: Smooth::new(0.0),
@@ -482,10 +515,47 @@ impl Engine {
         self.master.set(p.volume, 0.03, r);
         self.keys.set_params(&p.keys, self.now);
         self.fx.set(&p.fx);
+        self.seq_plates_changed();
     }
 
-    /// The plates' offsets.
+    /// The plates' offsets (from the panel's hands; the sequencer's are added here).
     pub fn set_expr(&mut self, e: &ExprVals) {
+        self.expr_live = *e;
+        self.push_expr();
+    }
+
+    /// Work out the sequenced plates' offsets again (they moved, the settings did, or an attack ended).
+    fn seq_plates_changed(&mut self) {
+        let any = self.p.plates.iter().any(|p| p.on);
+        if !any && !self.seq_plates_on {
+            return;
+        }
+        let solo = self.solo;
+        let oscs = self.p.oscs;
+        let audible = move |i: usize| if solo != 0 { solo & (1 << i) != 0 } else { oscs[i].on };
+        let now = self.now as f64 / self.rate;
+        let (vals, _) = self.seq_plates.mix(&self.p, audible, &self.p.plates, now);
+        self.expr_seq = vals;
+        self.seq_plates_on = any;
+        self.push_expr();
+        if !any {
+            // Let go: the offsets are on their way back; after this there's nothing to add.
+            self.seq_plates.used = [false; expr::N];
+            self.expr_seq = ExprVals::default();
+        }
+    }
+
+    /// The panel's offsets and the sequencer's together, to glide to.
+    fn push_expr(&mut self) {
+        let mut e = self.expr_live;
+        for k in 0..expr::N {
+            let s = self.expr_seq.v[k];
+            let stc = self.expr_seq.tc[k];
+            if s != 0.0 || stc != ExprVals::default().tc[k] {
+                e.tc[k] = if e.v[k] == 0.0 { stc } else { e.tc[k].min(stc) };
+                e.v[k] += s;
+            }
+        }
         for k in 0..expr::N {
             if k < expr::F_CUT && k % 6 == expr::DRIFT {
                 self.expr_drift[k / 6] = e.v[k] as f64;
@@ -540,6 +610,12 @@ impl Engine {
         self.seq_events();
         self.transport.stop();
         self.auto.fill(f64::NAN);
+        // The sequencer's plates let go (its other controls stay where it left them).
+        if self.p.plates.iter().any(|p| p.on) {
+            let mut eff = self.p;
+            eff.plates = Default::default();
+            self.apply_params(&eff, false);
+        }
     }
 
     pub fn seq_queue(&mut self, pattern: usize) {
@@ -551,6 +627,17 @@ impl Engine {
         self.seq.hold(param, (0.4 * self.rate) as u64);
         if let Some(a) = self.auto.get_mut(param) {
             *a = f64::NAN;
+        }
+        // A hand on a plate takes it from the sequencer straight away.
+        use crate::params::Target::{PlateOn, PlateX, PlateY};
+        if let Some(d) = crate::params::all().get(param) {
+            if let PlateOn(i) | PlateY(i) | PlateX(i) = d.target {
+                if self.p.plates[i] != self.base.plates[i] {
+                    let mut eff = self.p;
+                    eff.plates[i] = self.base.plates[i];
+                    self.apply_params(&eff, false);
+                }
+            }
         }
     }
 
@@ -579,8 +666,20 @@ impl Engine {
                     self.key_on(id, hz, v);
                 }
                 seq::Event::NoteOff(id) => self.key_off(id),
+                seq::Event::NoteMove { id, pos, oct, cents, v } => {
+                    let hz = self.p.key_hz(pos as usize, oct) * 2f64.powf(cents / 1200.0);
+                    self.key_move(id, Some(hz), v);
+                }
                 seq::Event::Param(i, v) => {
-                    crate::params::all()[i].apply(&mut eff, v);
+                    let d = &crate::params::all()[i];
+                    if d.target == crate::params::Target::DronePlay {
+                        if v >= 0.5 {
+                            self.play();
+                        } else {
+                            self.stop();
+                        }
+                    }
+                    d.apply(&mut eff, v);
                     self.auto[i] = v;
                     moved = true;
                 }
@@ -611,6 +710,11 @@ impl Engine {
     /// Press a track's key; returns a buffer to free off the audio thread (when a track is cleared).
     pub fn loop_action(&mut self, track: usize, a: looper::Action) -> Option<Arc<LoopBuf>> {
         self.looper.action(track, a, &self.transport)
+    }
+
+    /// A cleared track's buffer, once it has faded out: free it off the audio thread.
+    pub fn loop_take_freed(&mut self) -> Option<Arc<LoopBuf>> {
+        self.looper.take_freed()
     }
 
     pub fn loop_status(&self, track: usize) -> looper::Status {
@@ -689,6 +793,12 @@ impl Engine {
         self.seq.tick(self.transport.step());
         self.seq_events();
         self.now += 1;
+        if self.now & 63 == 0
+            && self.seq_plates_on
+            && self.seq_plates.rising(self.p.expr.attack, self.now as f64 / self.rate)
+        {
+            self.seq_plates_changed();
+        }
         if self.now >= self.drift_count {
             self.drift_count = self.now + (DRIFT_PERIOD * self.rate) as u64;
             if self.sounding() {
@@ -707,7 +817,29 @@ impl Engine {
         for i in 0..2 {
             let l = self.p.lfos[i];
             let rate = self.lfo_rate[i].step();
-            let y = self.lfo[i].tick(l.shape, rate, self.inv_rate) * self.lfo_amt[i].step();
+            let raw = if l.sync {
+                let beats = LFO_DIV_BEATS[(l.div as usize).min(LFO_DIV_BEATS.len() - 1)];
+                if self.transport.playing {
+                    // Locked to the beat. The saw is offset half a cycle so its drop lands on the beat.
+                    let off = if l.shape == 3 { 0.5 } else { 0.0 };
+                    self.lfo[i].at(l.shape, self.transport.beat / beats + off)
+                } else {
+                    self.lfo[i].tick(l.shape, self.transport.bps() / beats, self.inv_rate)
+                }
+            } else {
+                self.lfo[i].tick(l.shape, rate, self.inv_rate)
+            };
+            self.lfo_out[i] = raw;
+            // A synced saw or square jumps on the beat; round the jump off so the pump and the gate
+            // don't click. (Free LFOs run as in the browser, untouched.)
+            let raw = if l.sync {
+                self.lfo_soft[i] += (raw - self.lfo_soft[i]) * self.declick;
+                self.lfo_soft[i]
+            } else {
+                self.lfo_soft[i] = raw;
+                raw
+            };
+            let y = raw * self.lfo_amt[i].step();
             match l.target {
                 LFO_FILTER => f_cents += y,
                 LFO_PITCH => p_cents += y,
@@ -1019,6 +1151,120 @@ mod tests {
         assert!(peak(&mut e, 0.2) < 1e-3);
         e.set_params(&base, false);
         assert_eq!(e.p.volume, 0.05);
+    }
+
+    /// A synced LFO keeps time with the Transport: on the beat while it plays (the saw's drop and the
+    /// square's opening land on it), and at the tempo's rate while it's stopped.
+    #[test]
+    fn a_synced_lfo_keeps_time_with_the_transport() {
+        let mut p = factory().pop().unwrap();
+        p.lfos[0].sync = true;
+        p.lfos[0].div = "1/8".into();
+        p.lfos[0].shape = "sawtooth".into();
+        p.lfos[1].sync = true;
+        p.lfos[1].div = "1bar".into();
+        p.lfos[1].shape = "square".into();
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        // Stopped, it runs free at the tempo: a 1/8 at 120 is 4 Hz, 12000 samples a cycle.
+        let mut last = 0.0;
+        let mut drops = vec![];
+        for n in 0..48000 {
+            e.tick();
+            if e.lfo_out[0] < last - 1.0 {
+                drops.push(n);
+            }
+            last = e.lfo_out[0];
+        }
+        assert_eq!(drops.len(), 4, "{drops:?}");
+        assert!(drops.windows(2).all(|w| w[1] - w[0] == 12000), "{drops:?}");
+        // Playing, the phase comes from the beat, whatever it was before.
+        e.seq_play();
+        e.tick();
+        assert!(e.lfo_out[0] < -0.99, "the saw drops on the beat: {}", e.lfo_out[0]);
+        assert_eq!(e.lfo_out[1], 1.0, "the square opens on the bar");
+        for _ in 0..6000 {
+            e.tick(); // a quarter of a beat on: halfway through the 1/8
+        }
+        assert!(e.lfo_out[0].abs() < 1e-3, "{}", e.lfo_out[0]);
+        for _ in 0..42000 {
+            e.tick(); // beat 2.25: the second half of the bar
+        }
+        assert_eq!(e.lfo_out[1], -1.0);
+        // What reaches the sound has no jumps: the saw's drop is rounded off over a few milliseconds.
+        let mut last = e.lfo_soft[0];
+        for _ in 0..48000 {
+            e.tick();
+            assert!((e.lfo_soft[0] - last).abs() < 0.03, "{last} {}", e.lfo_soft[0]);
+            last = e.lfo_soft[0];
+        }
+        // A faster tempo, a faster LFO.
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 240, "patterns": [{"len": 4}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_stop();
+        let (mut drops, mut last) = (vec![], e.lfo_out[0]);
+        for n in 0..48000 {
+            e.tick();
+            if e.lfo_out[0] < last - 1.0 {
+                drops.push(n);
+            }
+            last = e.lfo_out[0];
+        }
+        assert!(
+            drops.len() >= 7 && drops.windows(2).all(|w| w[1] - w[0] == 6000),
+            "{drops:?}"
+        );
+    }
+
+    #[test]
+    fn the_sequencer_starts_and_stops_the_drone() {
+        let p = factory().pop().unwrap();
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4,
+            "lanes": {"drone.play": [[0, 0], [1, 1], [3, 0]]}}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_play();
+        peak(&mut e, 0.4); // beat 0.8
+        assert!(!e.running());
+        peak(&mut e, 0.2); // beat 1.2
+        assert!(e.running());
+        peak(&mut e, 1.0); // beat 3.2
+        assert!(!e.running());
+    }
+
+    #[test]
+    fn the_sequencer_plays_the_plates() {
+        let p = factory().pop().unwrap(); // Init
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4,
+            "lanes": {"plate.filter.on": [[0, 1], [4, 1]], "plate.filter.y": [[0, 0.5], [4, 0.5]]}}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.play();
+        e.seq_play();
+        peak(&mut e, 0.5);
+        // Half way up the Filter plate opens the cutoff half way to the top, in cents.
+        let want = 0.5 * 1200.0 * (18000.0 / p.filter.cutoff).log2();
+        let cut = e.expr[expr::F_CUT].v;
+        assert!((cut - want).abs() < want * 0.05, "{cut} vs {want}");
+        // The panel's own plates add to it.
+        let mut live = ExprVals::default();
+        live.v[expr::F_CUT] = 100.0;
+        e.set_expr(&live);
+        peak(&mut e, 0.3);
+        assert!((e.expr[expr::F_CUT].v - want - 100.0).abs() < want * 0.05);
+        // A hand on the plate takes it over at once.
+        e.seq_hold(crate::params::plate_params(expr::FILTER_PLATE)[0]);
+        e.set_expr(&ExprVals::default());
+        peak(&mut e, 0.2);
+        assert!(!e.p.plates[expr::FILTER_PLATE].on);
+        // Stopped: the plate lets go and its offset returns.
+        e.seq_play();
+        peak(&mut e, 0.5);
+        assert!(e.p.plates[expr::FILTER_PLATE].on);
+        e.seq_stop();
+        peak(&mut e, 3.0);
+        assert!(e.expr[expr::F_CUT].v.abs() < 1.0, "{}", e.expr[expr::F_CUT].v);
     }
 
     #[test]

@@ -54,6 +54,42 @@ pub const LFO_SHAPES: [(&str, &str); 4] = [
     ("square", "Square"),
     ("sawtooth", "Saw"),
 ];
+/// Tempo-synced LFO lengths: (id in the patch, name), slowest first. One LFO cycle lasts
+/// `LFO_DIV_BEATS` beats of the Transport (in Free time a beat is a second).
+pub const LFO_DIVS: [(&str, &str); 13] = [
+    ("4bars", "4 bars"),
+    ("2bars", "2 bars"),
+    ("1bar", "1 bar"),
+    ("1/2", "1/2"),
+    ("1/4d", "1/4."),
+    ("1/4", "1/4"),
+    ("1/8d", "1/8."),
+    ("1/4t", "1/4T"),
+    ("1/8", "1/8"),
+    ("1/8t", "1/8T"),
+    ("1/16", "1/16"),
+    ("1/16t", "1/16T"),
+    ("1/32", "1/32"),
+];
+pub const LFO_DIV_BEATS: [f64; 13] = [
+    16.0,
+    8.0,
+    4.0,
+    2.0,
+    1.5,
+    1.0,
+    0.75,
+    2.0 / 3.0,
+    0.5,
+    1.0 / 3.0,
+    0.25,
+    1.0 / 6.0,
+    0.125,
+];
+/// The length a newly synced LFO starts on: a quarter note.
+pub const LFO_DIV_DEFAULT: &str = "1/4";
+/// `LFO_DIV_DEFAULT`'s place in `LFO_DIVS`.
+pub const LFO_DIV_DEFAULT_INDEX: usize = 5;
 pub const FILTER_TYPES: [(&str, &str); 5] = [
     ("lowpass", "LPF"),
     ("bandpass", "BPF"),
@@ -112,6 +148,16 @@ pub struct Lfo {
     pub shape: String,
     pub rate: f64,
     pub depth: f64,
+    /// Native only (0.8.1): keep time with the Transport, one cycle every `div` (see `LFO_DIVS`),
+    /// instead of running free at `rate`. The browser version ignores both and runs at `rate`.
+    #[serde(default)]
+    pub sync: bool,
+    #[serde(default = "lfo_div_default")]
+    pub div: String,
+}
+
+fn lfo_div_default() -> String {
+    LFO_DIV_DEFAULT.to_string()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -204,8 +250,8 @@ pub fn default_value() -> Value {
         "noise": {"color": "pink", "level": 0, "pan": 0},
         "filter": {"type": "lowpass", "cutoff": 4000, "q": 0.7, "drive": 0},
         "lfos": [
-            {"target": "filter", "shape": "sine", "rate": 0.08, "depth": 0.25},
-            {"target": "pan", "shape": "sine", "rate": 0.05, "depth": 0.4}
+            {"target": "filter", "shape": "sine", "rate": 0.08, "depth": 0.25, "sync": false, "div": LFO_DIV_DEFAULT},
+            {"target": "pan", "shape": "sine", "rate": 0.05, "depth": 0.4, "sync": false, "div": LFO_DIV_DEFAULT}
         ],
         "env": {"attack": 4, "release": 6},
         "delay": {"time": 0.6, "feedback": 0.35, "tone": 3000, "mix": 0.15},
@@ -630,6 +676,19 @@ mod tests {
         assert_eq!(p.filter.kind, "lowpass");
         assert!(Patch::from_json("not json").is_err());
         assert!(Patch::from_json("[1,2]").is_err());
+    }
+
+    #[test]
+    fn lfo_sync_defaults_off_and_round_trips() {
+        let old = Patch::from_json(r#"{"lfos": [{"target": "volume", "rate": 2}]}"#).unwrap();
+        assert!(!old.lfos[0].sync && !old.lfos[1].sync);
+        assert_eq!(old.lfos[0].div, LFO_DIV_DEFAULT);
+        assert_eq!(LFO_DIVS[LFO_DIV_DEFAULT_INDEX].0, LFO_DIV_DEFAULT);
+        assert_eq!(LFO_DIV_BEATS[LFO_DIV_DEFAULT_INDEX], 1.0);
+        let p = Patch::from_json(r#"{"lfos": [{"sync": true, "div": "1/16t"}]}"#).unwrap();
+        let back = Patch::from_json(&p.to_json()).unwrap();
+        assert!(back.lfos[0].sync);
+        assert_eq!(back.lfos[0].div, "1/16t");
     }
 
     #[test]

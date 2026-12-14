@@ -6,6 +6,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+From testing v0.8.0: the sequencer records the whole performance, the LFOs can keep time with the tempo, the Sequencer and Looper get their own windows, and the looper stops clicking.
+
+### Added
+- **The sequencer records everything you play** (run the drone, play it live, and the sequencer picks up every part of it):
+  - **Expression plates:** each plate's press, height and sideways movement go into lanes (*Filter plate*, *Filter plate height*, and so on). The engine plays them back on top of whatever your hands are doing; take hold of a plate and it's yours until you let go. Plates the sequencer is playing light up in the panel's accent colour, with a ring where it holds them.
+  - **Keys slides and pressure:** a note keeps what your hand did while holding it (sliding to other strips or freely with Shift, pressing harder or softer), and plays it back.
+  - **Play / Stop** of the drone, the Keys' **octave**, **voices**, **pressure** mode and **LFO wave**, and the reverb's **decay** can be recorded and drawn as lanes too.
+  - **Take**, next to the Length knob: with Take on, a recording doesn't go round the pattern but runs on as one long performance; when you stop, the pattern becomes as long as the take (to the next bar). Patterns can now be up to 512 bars (almost 23 minutes at 90 BPM).
+- **Tempo-synced LFOs:** each LFO has a **Sync** key. With it on, the LFO keeps time with the sequencer's tempo and the Rate fader picks a note length instead (from 4 bars down to 1/32, dotted and triplet values included). While the sequencer plays, the LFO is locked to the beat: a saw on Volume ducks on every beat for the trance pump, and a square at 1/16 gates the drone in time. Stopped, it runs at the tempo's rate. A synced LFO's jumps (the saw's drop, the square's edges) are rounded off over a millisecond or two, so the pump and the gate don't click. Sync and the division can be recorded and drawn as lanes. They're saved with the patch; the browser version ignores them and plays the Rate as before.
+- **The panel fills the window's width** and scrolls up and down to the rest (mouse wheel or touchpad, a scrollbar at the right edge, Page Up / Page Down, Home, End), so it's a usable size on a laptop. **Setup › Panel › Show it whole** brings back the old fit, with the whole panel in view however small. (The Audio window is now called Setup, after its key.)
+- **Sequencer and Looper windows** ([#16](https://github.com/TimsterAudio/Drone-Box/issues/16)): the Looper has a **Window** tab, like the plates and the Keys, with **Pin** and **Dock**, and remembers its size and place.
+
+### Changed
+- **The Sequencer is a window of its own** rather than a section of the panel: the Play view's **Sequencer** tab opens and closes it. The window grows downwards as you make it taller, showing more lanes (each lane stretches to fill the room, up to twice its height, and the note grid grows a little too), and opens tall.
+
+### Fixed
+- **Pop-out windows grew or shrank on every restart** when the panel was zoomed ([#13](https://github.com/TimsterAudio/Drone-Box/issues/13)). They now open exactly as they were left, size and place.
+- **Keys in pop-out windows sometimes didn't respond**: in the Sequencer, Looper, Expression, Keys and Effects windows, a patch near the top-left corner (how big depended on the zoom) ignored clicks, so Play, Rec and the pattern keys could do nothing.
+- **The wheel didn't scroll the Sequencer's lanes** in its window.
+- **The Looper's window jumped back** to where it opened, at its first size, whenever another section was opened in a window.
+- **The looper clicked** ([#17](https://github.com/TimsterAudio/Drone-Box/issues/17)): where a loop wraps round, a 10 ms crossfade joins its end to its start; overdubs fade in and out rather than punching in; and Clear fades a playing loop out before emptying it.
+
 ## [0.8.0] — 2026-12-02
 
 The sequencer and the looper, the reason Drone Box went native: both run inside the sound engine, sample-accurately, sharing one clock. Not yet in this version: recording the expression plates in the sequencer, and keeping loops between runs (export them).

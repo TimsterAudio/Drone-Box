@@ -8,8 +8,11 @@
 
 use crate::engine::Params;
 use crate::fx::FX_KINDS;
-use crate::keys::KEYS_FILTERS;
-use crate::patch::{index_of, Patch, FILTER_TYPES, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC, RATIOS, WAVES};
+use crate::keys::{KEYS_FILTERS, PRESSURE};
+use crate::patch::{
+    index_of, Patch, FILTER_TYPES, LFO_DIVS, LFO_DIV_DEFAULT_INDEX, LFO_SHAPES, LFO_TARGETS, NOISE_COLOURS, NUM_OSC,
+    RATIOS, WAVES,
+};
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
@@ -37,6 +40,9 @@ pub enum Target {
     LfoShape(usize),
     LfoRate(usize),
     LfoDepth(usize),
+    /// Tempo sync on or off, and the division it keeps time in (an index into `LFO_DIVS`).
+    LfoSync(usize),
+    LfoDiv(usize),
     FilterType,
     Cutoff,
     Resonance,
@@ -56,6 +62,17 @@ pub enum Target {
     FxOn(usize),
     /// Slot, effect, and the setting's index in that effect's `params`.
     Fx(usize, usize, usize),
+    /// An expression plate pressed, its height and its sideways (`crate::expr`). They aren't in the
+    /// patch: only the sequencer moves them, and the engine works out what they play.
+    PlateOn(usize),
+    PlateY(usize),
+    PlateX(usize),
+    KeysPressure,
+    KeysLfoShape,
+    /// The reverb's decay: the panel builds a new reverb once it settles (the engine can't).
+    ReverbDecay,
+    /// The drone's Play / Stop. Not in the patch; the engine starts and stops when its lane moves.
+    DronePlay,
 }
 
 /// One parameter.
@@ -95,6 +112,11 @@ impl ParamDef {
     fn steps(mut self) -> ParamDef {
         self.discrete = true;
         self
+    }
+
+    /// An expression plate's (pressed, height, sideways): only the sequencer moves these.
+    pub fn is_plate(&self) -> bool {
+        matches!(self.target, Target::PlateOn(_) | Target::PlateY(_) | Target::PlateX(_))
     }
 
     pub fn clamp(&self, v: f64) -> f64 {
@@ -156,6 +178,8 @@ impl ParamDef {
             LfoShape(i) => idx(&LFO_SHAPES, &p.lfos[i].shape),
             LfoRate(i) => p.lfos[i].rate,
             LfoDepth(i) => p.lfos[i].depth,
+            LfoSync(i) => p.lfos[i].sync as u8 as f64,
+            LfoDiv(i) => index_of(&LFO_DIVS, &p.lfos[i].div).unwrap_or(LFO_DIV_DEFAULT_INDEX) as f64,
             FilterType => idx(&FILTER_TYPES, &p.filter.kind),
             Cutoff => p.filter.cutoff,
             Resonance => p.filter.q,
@@ -181,6 +205,10 @@ impl ParamDef {
                     k.params[j].default
                 }
             }
+            PlateOn(_) | PlateY(_) | PlateX(_) | DronePlay => 0.0,
+            KeysPressure => idx(&PRESSURE, p.keys["pressure"].as_str().unwrap_or("both")),
+            KeysLfoShape => idx(&LFO_SHAPES, p.keys["lfoShape"].as_str().unwrap_or("")),
+            ReverbDecay => p.reverb.decay,
         }
     }
 
@@ -211,6 +239,8 @@ impl ParamDef {
             LfoShape(i) => p.lfos[i].shape = pick(&LFO_SHAPES),
             LfoRate(i) => p.lfos[i].rate = v,
             LfoDepth(i) => p.lfos[i].depth = v,
+            LfoSync(i) => p.lfos[i].sync = v >= 0.5,
+            LfoDiv(i) => p.lfos[i].div = pick(&LFO_DIVS),
             FilterType => p.filter.kind = pick(&FILTER_TYPES),
             Cutoff => p.filter.cutoff = v,
             Resonance => p.filter.q = v,
@@ -233,6 +263,10 @@ impl ParamDef {
                     p.fx["slots"][s][k.params[j].key] = json!(v);
                 }
             }
+            PlateOn(_) | PlateY(_) | PlateX(_) | DronePlay => {}
+            KeysPressure => p.keys["pressure"] = json!(pick(&PRESSURE)),
+            KeysLfoShape => p.keys["lfoShape"] = json!(pick(&LFO_SHAPES)),
+            ReverbDecay => p.reverb.decay = v,
         }
     }
 
@@ -280,6 +314,8 @@ impl ParamDef {
             LfoShape(i) => q.lfos[i].shape = u,
             LfoRate(i) => q.lfos[i].rate = v,
             LfoDepth(i) => q.lfos[i].depth = v,
+            LfoSync(i) => q.lfos[i].sync = v >= 0.5,
+            LfoDiv(i) => q.lfos[i].div = u,
             FilterType => q.filter = u,
             Cutoff => q.cutoff = v,
             Resonance => q.q = v,
@@ -309,6 +345,8 @@ impl ParamDef {
                     "vibrato" => kp.vibrato = v,
                     "lfoFilter" => kp.lfo_filter = v,
                     "lfoLevel" => kp.lfo_level = v,
+                    "voices" => kp.voices = u,
+                    "octave" => q.keys_octave = v,
                     _ => {}
                 }
             }
@@ -318,6 +356,12 @@ impl ParamDef {
                     q.fx.slots[s].v[j] = v;
                 }
             }
+            PlateOn(i) => q.plates[i].on = v >= 0.5,
+            PlateY(i) => q.plates[i].y = v,
+            PlateX(i) => q.plates[i].x = v,
+            KeysPressure => q.keys.pressure = u,
+            KeysLfoShape => q.keys.lfo_shape = u,
+            ReverbDecay | DronePlay => {}
         }
         if pitch {
             q.refresh_pitch();
@@ -536,7 +580,56 @@ fn build() -> Vec<ParamDef> {
             }
         }
     }
+    // Added in 0.8.1.
+    v.push(ParamDef::new("keys.octave", "Keys octave", 0.0, 4.0, Keys("octave")).steps());
+    v.push(ParamDef::new("keys.voices", "Keys voices", 1.0, 4.0, Keys("voices")).steps());
+    v.push(ParamDef::new("keys.pressure", "Keys pressure", 0.0, n(PRESSURE.len()), KeysPressure).steps());
+    v.push(ParamDef::new("keys.lfoShape", "Keys LFO wave", 0.0, n(LFO_SHAPES.len()), KeysLfoShape).steps());
+    v.push(ParamDef::new("reverb.decay", "Reverb decay", 0.5, 15.0, ReverbDecay).log());
+    v.push(ParamDef::new("drone.play", "Play / Stop", 0.0, 1.0, DronePlay).steps());
+    for i in 0..crate::expr::PLATES {
+        let name = crate::expr::plate_name(i);
+        let key = name.to_lowercase().replace(' ', "");
+        v.push(ParamDef::new(format!("plate.{key}.on"), format!("{name} plate"), 0.0, 1.0, PlateOn(i)).steps());
+        v.push(ParamDef::new(
+            format!("plate.{key}.y"),
+            format!("{name} plate height"),
+            0.0,
+            1.0,
+            PlateY(i),
+        ));
+        v.push(ParamDef::new(
+            format!("plate.{key}.x"),
+            format!("{name} plate sideways"),
+            -1.0,
+            1.0,
+            PlateX(i),
+        ));
+    }
+    // Added in 0.8.1: tempo-synced LFOs.
+    for i in 0..2 {
+        let (l, name) = (format!("lfo{}", i + 1), format!("LFO {}", i + 1));
+        v.push(ParamDef::new(format!("{l}.sync"), format!("{name} sync"), 0.0, 1.0, LfoSync(i)).steps());
+        v.push(
+            ParamDef::new(
+                format!("{l}.div"),
+                format!("{name} division"),
+                0.0,
+                n(LFO_DIVS.len()),
+                LfoDiv(i),
+            )
+            .steps(),
+        );
+    }
     v
+}
+
+/// A plate's three parameters (pressed, height, sideways), by index.
+pub fn plate_params(i: usize) -> [usize; 3] {
+    static AT: OnceLock<usize> = OnceLock::new();
+    let first = *AT.get_or_init(|| by_id("plate.osc1.on").unwrap_or(0));
+    let k = first + 3 * i;
+    [k, k + 1, k + 2]
 }
 
 /// A parameter's value as JSON, for a lane point.
@@ -572,6 +665,9 @@ mod tests {
             p.fx["slots"][s] = crate::fx::default_slot(1 + s % (FX_KINDS.len() - 1));
         }
         for d in all() {
+            if d.is_plate() {
+                continue; // plates aren't in the patch (see `plates_are_engine_only`)
+            }
             for t in [0.0, 0.37, 1.0] {
                 let v = d.from_pos(t);
                 let mut via_patch = p.clone();
@@ -587,6 +683,31 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn plates_are_engine_only() {
+        let p = factory().remove(0);
+        for i in 0..crate::expr::PLATES {
+            let [on, y, x] = plate_params(i);
+            assert!(all()[on].is_plate() && all()[on].discrete && all()[y].id.ends_with(".y"));
+            let mut q = Params::from_patch(&p);
+            all()[on].apply(&mut q, 1.0);
+            all()[y].apply(&mut q, 0.4);
+            all()[x].apply(&mut q, -0.5);
+            assert_eq!(
+                q.plates[i],
+                crate::expr::PlatePos {
+                    on: true,
+                    y: 0.4,
+                    x: -0.5
+                }
+            );
+            let mut p2 = p.clone();
+            all()[on].set(&mut p2, 1.0);
+            assert_eq!(p2.to_json(), p.to_json(), "the patch is untouched");
+        }
+        assert_eq!(all()[plate_params(crate::expr::BLOOM_PLATE)[2]].id, "plate.bloom.x");
     }
 
     #[test]

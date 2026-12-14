@@ -107,19 +107,21 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 |---|---|
 | Red `K_RED` | Play / Stop (transport) |
 | Orange `K_ORANGE` | Mute, filter type (drone and Keys), Keys Tune |
-| Yellow `K_YELLOW` | Solo, LFO destination, Random, Keys Latch |
+| Yellow `K_YELLOW` | Solo, LFO destination and Sync, Random, Keys Latch |
 | Cream `K_CREAM` | LFO wave (drone and Keys), noise colour, Keys Voices and Pressure, Save, Export, Import |
 | Grey `K_GREY` | Delete, and the Knobs, Audio and View switches (utility) |
 
 ## Layout
 
-- **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom) to fit the window. It never scrolls and never re-wraps, so it looks the same on a laptop and a large monitor; only the size changes. A window of another shape gets bars at the sides or below.
+- **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom); it never re-wraps, so it looks the same on a laptop and a large monitor, only bigger or smaller. **Setup › Panel** chooses how: **Fill the width** (the default since 0.8.1) scales the panel to the window's width and scrolls it up and down when it's taller than the window (wheel over the panel, a thin scrollbar in the right margin, Page Up / Page Down, Home, End); **Show it whole** scales it to fit both ways, with bars at the sides or below. Pop-out windows always show their section whole.
 - The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Look and colours menus, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.
+- An LFO's **Sync** key sits at the end of its Wave row, a key's width apart. While it's lit, the Rate fader turns into a division fader (13 steps, 4 bars to 1/32) under the same "Rate" legend, and its readout shows the note length; the fader keeps its own position for each, so turning Sync off finds the free rate where it was.
 - **Every control is reachable in every view.** Views add to the panel; they never take a control away. (The browser's Play view once hid row 3, and with it the drone's LFOs; that's why this is a rule.)
 - **View › Play** adds the **Performance** block under row 3: the expression plates and the Keys (the sequencer joins them in step 3), switched by the Expression and Keys tabs on its top edge (at least one stays on). A **Controls** tab (first on that edge) hides row 3 for room; it's a choice, never the default. The Play view is taller than 900 (about 1,430 with everything shown), and scales to fit the window like the Panel view.
-- **Windows:** a **Window** tab on the Expression and Keys sections (the first one's sits beside the show/hide tabs) opens that section in its own window. The window draws the section at its design size (1852 × 258 or 1852 × 310) scaled to fit, with **Pin** (stay on top, on by default) and **Dock** tabs on its top edge. Closing it docks it. The windows stay open in either view.
+- **Windows:** a **Window** tab on the Looper, Expression and Keys sections (the first one's sits beside the show/hide tabs) opens that section in its own window. The window draws the section at its design size (its height plus 40, 1852 wide) scaled to fit, with **Pin** (stay on top: on by default for the plates and the Keys, off for the Sequencer and the Looper) and **Dock** tabs on its top edge. Closing it docks it. The windows stay open in either view.
+- **Sequenced plates** glow in the look's accent colour (your hands glow amber), with a ring where the sequencer holds them.
 - **Coming in step 3:** the Seq tab, and Monitor's own window.
 - Each oscillator strip has a 2-column grid of small knobs: Wave and Octave, Interval and Detune, Pan and Drift, Fold and FM. A tall Level fader runs beside them, as tall as the grid.
 - **Devices:** desktops and laptops, Windows and Linux.
@@ -140,7 +142,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 
 ## Performance block
 
-The Play view's Performance block holds, top to bottom, the **Sequencer**, the **Looper**, the **Expression** plates and the **Keys**, each shown or hidden by its tab on the block's top edge (with **Controls**, which hides the LFO-to-Reverb row). The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`); the sequencer and looper are the native app's own. The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme.
+The Play view's Performance block holds, top to bottom, the **Looper**, the **Expression** plates and the **Keys**, each shown or hidden by its tab on the block's top edge (with **Sequencer**, which opens the Sequencer's window, and **Controls**, which hides the LFO-to-Reverb row). The Keys and the plates follow the browser's design below, at the same positions (`src/ui/perf.rs`); the sequencer and looper are the native app's own. The strips' glow takes the theme's LED colour; the plates stay brushed metal with an amber glow on every theme.
 
 ### Keys
 
@@ -162,7 +164,8 @@ The Play view's Performance block holds, top to bottom, the **Sequencer**, the *
 
 ### Sequencer
 
-- A section of the Play view (the **Sequencer** tab), its controls on the left in four rows, its timeline on the right:
+- Always in its own window, opened and closed by the Play view's **Sequencer** tab (Pin on its top edge, no Dock; closing the window turns the tab off). Its controls sit on the left in four rows, its timeline on the right. The window's design width is fixed (1852) and its design height follows the window's shape, so a taller window grows the section downwards: the lanes share the extra room (each 24 to 48 tall), the note grid takes a fifth of it (up to 120 more). It opens 640 tall (design).
+- The controls:
   - row 1: **Play** and **Rec** (red, the transport colour), patterns **A–H** (orange), **Chain** (yellow)
   - row 2: **Time** (Tempo / Free), **Tempo** and **Length** knobs (lengths in bars: 1 to 64; in Free time a bar is 4 seconds)
   - row 3: **Quantise notes** (Off, 1/4, 1/8, 1/16, 1/32)

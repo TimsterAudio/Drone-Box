@@ -38,6 +38,14 @@ pub enum View {
     Play,
 }
 
+/// How the panel meets the window: fill its width and scroll up and down, or shrink to show it whole.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Fit {
+    #[default]
+    Width,
+    Whole,
+}
+
 /// What's remembered between runs.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -56,6 +64,8 @@ pub struct Saved {
     /// The preset menu's selection: "f:Name" (factory), "u:Name" (yours) or "".
     pub selected: String,
     pub view: View,
+    /// Added in 0.8.1: Fill width (scrolling) unless set to Whole.
+    pub fit: Fit,
     /// The Play view's tabs: the controls row (LFOs to Reverb), the plates and the Keys.
     pub show_ctrl: bool,
     pub show_expr: bool,
@@ -163,6 +173,7 @@ impl Default for Saved {
             patches: BTreeMap::new(),
             selected: String::new(),
             view: View::Panel,
+            fit: Fit::Width,
             show_ctrl: true,
             show_expr: true,
             show_keys: true,
@@ -323,6 +334,8 @@ pub struct DroneApp {
     monitor: Monitor,
     modal: Option<Modal>,
     show_audio: bool,
+    /// How far the panel is scrolled down, in design units (while it's taller than the window).
+    scroll: f32,
     backends: Vec<String>,
     devices: Vec<audio::DeviceInfo>,
     rng: Rng,
@@ -379,6 +392,7 @@ impl DroneApp {
             monitor: Monitor::default(),
             modal: None,
             show_audio: false,
+            scroll: 0.0,
             backends: audio::backends(),
             devices: Vec::new(),
             rng: Rng::new(now().to_bits()),
@@ -633,12 +647,82 @@ impl DroneApp {
 
     // ------------------------------------------------------------ frame
 
+    /// The wheel (over the panel, not over a window or menu on top of it), Page Up / Page Down,
+    /// Home and End scroll the panel when it's taller than the window.
+    fn scroll_input(&mut self, ui: &Ui, screen: Rect, over: f32) {
+        if over <= 0.0 {
+            self.scroll = 0.0;
+            return;
+        }
+        let ctx = ui.ctx();
+        let over_panel = ui
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| ctx.layer_id_at(p) == Some(ui.layer_id()));
+        let mut d = 0.0;
+        if over_panel {
+            d -= ui.input(|i| i.smooth_scroll_delta.y);
+        }
+        if self.modal.is_none() && !ctx.egui_wants_keyboard_input() {
+            let page = screen.height() * 0.85;
+            ui.input(|i| {
+                if i.key_pressed(Key::PageDown) {
+                    d += page;
+                }
+                if i.key_pressed(Key::PageUp) {
+                    d -= page;
+                }
+                if i.key_pressed(Key::Home) {
+                    d = -f32::INFINITY;
+                }
+                if i.key_pressed(Key::End) {
+                    d = f32::INFINITY;
+                }
+            });
+        }
+        let to = (self.scroll + d).clamp(0.0, over);
+        if to != self.scroll {
+            self.scroll = to;
+            ctx.request_repaint();
+        }
+    }
+
+    /// A thin scrollbar down the window's right edge, in the panel's margin: drag the thumb, or click
+    /// the track to jump there.
+    fn scrollbar(&mut self, ui: &Ui, screen: Rect, over: f32, th: &Theme) {
+        let track = Rect::from_min_max(
+            Pos2::new(screen.max.x - 12.0, screen.min.y + 4.0),
+            Pos2::new(screen.max.x - 4.0, screen.max.y - 4.0),
+        );
+        let frac = screen.height() / (screen.height() + over);
+        let h = (track.height() * frac).max(30.0);
+        let room = track.height() - h;
+        let resp = ui.interact(track, egui::Id::new("panel-scroll"), egui::Sense::click_and_drag());
+        if resp.dragged() {
+            self.scroll = (self.scroll + resp.drag_delta().y * over / room.max(1.0)).clamp(0.0, over);
+        } else if resp.clicked() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                self.scroll = (((p.y - track.min.y - h / 2.0) / room.max(1.0)) * over).clamp(0.0, over);
+            }
+        }
+        let top = track.min.y + room * (self.scroll / over);
+        let thumb = Rect::from_min_size(Pos2::new(track.min.x, top), Vec2::new(track.width(), h));
+        let p = ui.painter();
+        p.rect_filled(track, CornerRadius::same(4), th.legend.gamma_multiply(0.18));
+        let a = if resp.hovered() || resp.dragged() { 0.95 } else { 0.7 };
+        p.rect_filled(thumb, CornerRadius::same(4), th.legend.gamma_multiply(a));
+    }
+
     fn fit_to_window(&self, ui: &Ui) {
         // Lay out at the design size and scale the whole panel to fit.
         let ctx = ui.ctx();
         let zoom = ctx.zoom_factor();
         let screen = ctx.content_rect().size() * zoom;
-        let want = (screen.x / self.design.x).min(screen.y / self.design.y).clamp(0.3, 4.0);
+        let across = screen.x / self.design.x;
+        let want = match self.s.fit {
+            Fit::Width => across,
+            Fit::Whole => across.min(screen.y / self.design.y),
+        }
+        .clamp(0.3, 4.0);
         if (want - zoom).abs() > 0.002 {
             ctx.set_zoom_factor(want);
             ctx.request_repaint();
@@ -692,7 +776,13 @@ impl eframe::App for DroneApp {
         ui.painter().rect_filled(screen, 0, th.page);
         let lay = self.layout();
         self.design = Vec2::new(DESIGN.x, lay.height);
-        let origin = (screen.center() - self.design / 2.0).max(screen.min);
+        // Taller than the window (Fill width, or a very small window): scroll up and down.
+        let over = (self.design.y - screen.height()).max(0.0);
+        self.scroll_input(ui, screen, over);
+        let mut origin = (screen.center() - self.design / 2.0).max(screen.min);
+        if over > 0.0 {
+            origin.y = screen.min.y - self.scroll;
+        }
         let o = origin.to_vec2();
         draw_panel_bg(ui.painter(), Rect::from_min_size(origin, self.design), &th);
         let contacts = contacts(ui, Space::plain(o), &mut self.perf.mouse_held);
@@ -730,6 +820,9 @@ impl eframe::App for DroneApp {
         }
         if let Some(t) = touch {
             self.touch(&t.name, &t.value);
+        }
+        if over > 0.0 {
+            self.scrollbar(ui, screen, over, &th);
         }
         // The sections in their own windows (in either view).
         let mut keyboard = self.keyboard(ui);
@@ -1690,7 +1783,7 @@ impl DroneApp {
     fn footer(&mut self, cx: &mut Cx, y: f32) {
         let th = cx.th;
         let p = cx.ui.painter();
-        text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
+        text(p, cx.at(22.0, y), Align2::LEFT_TOP, "Space: play / stop · drag knobs and faders up or down (Shift for fine) · arrow keys when focused · double-click to reset · wheel scrolls · drop a patch file to load it", font(F_LEGEND, 12.0), th.legend_dim, 0.4);
         let mid = match (&self.audio, &self.audio_error) {
             (Some(a), _) => format!("Audio: {}", a.desc),
             (None, Some(e)) => format!("Audio: {e}"),
@@ -2170,7 +2263,15 @@ impl DroneApp {
         if self.show_audio {
             let mut open = true;
             let mut apply = false;
-            egui::Window::new("Audio").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+            egui::Window::new("Setup").open(&mut open).collapsible(false).resizable(false).show(ctx, |ui| {
+                ui.strong("Panel");
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut self.s.fit, Fit::Width, "Fill the width (scroll up and down)");
+                    ui.radio_value(&mut self.s.fit, Fit::Whole, "Show it whole");
+                });
+                ui.add_space(6.0);
+                ui.separator();
+                ui.strong("Audio");
                 let a = &mut self.s.audio;
                 egui::Grid::new("audio-grid").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                     ui.label("Audio system");

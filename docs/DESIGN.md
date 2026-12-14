@@ -113,7 +113,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 
 ## Layout
 
-- **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom) to fit the window. It never scrolls and never re-wraps, so it looks the same on a laptop and a large monitor; only the size changes. A window of another shape gets bars at the sides or below.
+- **Design size: 1920 × 900.** Everything is placed at design coordinates, and the whole panel is scaled (egui's zoom); it never re-wraps, so it looks the same on a laptop and a large monitor, only bigger or smaller. **Setup › Panel** chooses how: **Fill the width** (the default since 0.8.1) scales the panel to the window's width and scrolls it up and down when it's taller than the window (wheel over the panel, a thin scrollbar in the right margin, Page Up / Page Down, Home, End); **Show it whole** scales it to fit both ways, with bars at the sides or below. Pop-out windows always show their section whole.
 - The top strip holds the maker badge and logo, the LED display, the patch menu and its keys (Save, Delete, Random, Export, Import), the output meter, Volume, the Look and colours menus, the Knobs switch, **Audio › Setup** (the audio window) and Play / Stop.
 - Row 2: the six oscillator strips (181.8 px apart) on the left, and a side column with Monitor above Root and Noise.
 - Row 3: LFO 1, LFO 2, Filter, Swell, Delay and Reverb.

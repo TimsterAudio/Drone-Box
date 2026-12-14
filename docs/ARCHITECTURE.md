@@ -20,7 +20,7 @@ How the native Drone Box is put together. The browser version's own notes are in
 | `crates/drone-core/src/golden.rs` | Offline renders and their analysis, matching `browser/tests/golden.js` |
 | `crates/drone-core/tests/golden.rs` | The golden-render test, against `tests/golden.json` |
 | `src/audio.rs` | Sound out (and the looper's input) through cpal, the command queue, the garbage queue, shared state, the reverb builder |
-| `src/ui/app.rs` | The panel: state, saving, every section, the Save / Delete prompts and the Audio window |
+| `src/ui/app.rs` | The panel: state, saving, every section, the Save / Delete prompts and the Setup window (the panel's fit, and the audio) |
 | `src/ui/controls.rs` | Knobs, faders and LED-key rows bound to patch values, with legends and readouts |
 | `src/ui/widgets.rs`, `theme.rs` | The panel hardware, looks and colours: re-exports of TAW-Panel's Box looks (`taw_panel::widgets`, `taw_panel::theme`), pinned to a commit in `Cargo.toml`. Change them in TAW-Panel, release a version there, then move the pin |
 | `src/ui/monitor.rs` | Scope, spectrum and meter levels |

@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+- **Pump, a new LFO wave** for the sidechain pump: on each cycle the LFO ducks in a moment (2% of the cycle, about 10 ms on a synced 1/4 at 124 BPM), then springs back up and eases in, like a compressor letting go. With Volume, Sync and 1/4 it pumps the drone on every beat with more attack than the saw, and it has no jump anywhere, so it doesn't click, synced or free. The Keys' LFO has it too (a fifth key). Patches using it play a sine in the browser version.
+
+### Changed
+- **The LFOs' Wave is a stepped knob** (red, like the rest of the LFO) instead of a row of four keys, to make room for Pump. The Keys' LFO keeps its keys.
+
 ## [0.8.1] — 2026-12-14
 
 From testing v0.8.0: the sequencer records the whole performance, the LFOs can keep time with the tempo, the panel fills the window's width (and scrolls), the Sequencer and Looper get their own windows, and the looper stops clicking.

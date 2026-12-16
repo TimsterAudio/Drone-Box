@@ -897,33 +897,6 @@ pub(crate) fn draw_panel_bg(p: &egui::Painter, rect: Rect, th: &Theme) {
 }
 
 /// The LFO wave keys' icons.
-fn wave_icon(p: &egui::Painter, c: Pos2, shape: usize, col: Color32) {
-    let (w, h) = (20.0, 8.0);
-    let at = |x: f32, y: f32| Pos2::new(c.x - w / 2.0 + x * w, c.y + h / 2.0 - y * h);
-    let pts: Vec<Pos2> = match shape {
-        0 => (0..=24)
-            .map(|i| {
-                let t = i as f32 / 24.0;
-                at(t, 0.5 + 0.5 * (t * 2.0 * std::f32::consts::TAU).sin())
-            })
-            .collect(),
-        1 => vec![at(0.0, 0.0), at(0.25, 1.0), at(0.5, 0.0), at(0.75, 1.0), at(1.0, 0.0)],
-        2 => vec![
-            at(0.0, 0.0),
-            at(0.0, 1.0),
-            at(0.25, 1.0),
-            at(0.25, 0.0),
-            at(0.5, 0.0),
-            at(0.5, 1.0),
-            at(0.75, 1.0),
-            at(0.75, 0.0),
-            at(1.0, 0.0),
-        ],
-        _ => vec![at(0.0, 0.0), at(0.5, 1.0), at(0.5, 0.0), at(1.0, 1.0), at(1.0, 0.0)],
-    };
-    p.add(egui::Shape::line(pts, Stroke::new(1.5, col)));
-}
-
 impl DroneApp {
     fn header(&mut self, cx: &mut Cx) {
         let th = cx.th;
@@ -1532,25 +1505,23 @@ impl DroneApp {
         if cx.radio(&xs, 719.0, 30.0, cx.th.keys.yellow, &nm("dest"), &labels, &mut t) {
             l.target = LFO_TARGETS[t].0.into();
         }
-        cx.group_label(x + 85.0, 758.0, "Wave");
-        let xs: Vec<f32> = [31.0, 67.0, 104.0, 140.0].iter().map(|v| x + v).collect();
-        let mut s = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
-        for (k, &kx) in xs.iter().enumerate() {
-            if cx.key(
-                kx,
-                799.0,
-                30.0,
-                cx.th.keys.cream,
-                Some(k == s),
-                "",
-                &format!("lfo{i}wave{k}"),
-            ) && k != s
-            {
-                s = k;
-                l.shape = LFO_SHAPES[k].0.into();
-                cx.touch_lcd(&nm("wave"), LFO_SHAPES[k].1);
-            }
-            wave_icon(cx.ui.painter(), cx.at(kx, 819.0), k, cx.th.legend);
+        // Wave: a stepped knob (five shapes, with Pump).
+        let mut shape = index_of(&LFO_SHAPES, &l.shape).unwrap_or(0);
+        let dshape = index_of(&LFO_SHAPES, &d.shape).unwrap_or(0);
+        if cx.knob_steps(
+            x + 85.0,
+            786.0,
+            SM,
+            &nm("wave"),
+            "Wave",
+            &mut shape,
+            LFO_SHAPES.len(),
+            dshape,
+            Some(cx.th.fam_mod),
+            &|k| LFO_SHAPES[k].1.into(),
+            &|k| LFO_SHAPES[k].1.into(),
+        ) {
+            l.shape = LFO_SHAPES[shape].0.into();
         }
         // Sync: keep time with the tempo; the Rate fader then picks a note length instead.
         if cx.key(

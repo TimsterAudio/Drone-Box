@@ -48,11 +48,13 @@ pub const LFO_TARGETS: [(&str, &str); 5] = [
     ("volume", "Volume"),
     ("pan", "Pan"),
 ];
-pub const LFO_SHAPES: [(&str, &str); 4] = [
+/// The LFO shapes. Pump is the native app's own (the browser version plays it as a sine).
+pub const LFO_SHAPES: [(&str, &str); 5] = [
     ("sine", "Sine"),
     ("triangle", "Triangle"),
     ("square", "Square"),
     ("sawtooth", "Saw"),
+    ("pump", "Pump"),
 ];
 /// Tempo-synced LFO lengths: (id in the patch, name), slowest first. One LFO cycle lasts
 /// `LFO_DIV_BEATS` beats of the Transport (in Free time a beat is a second).

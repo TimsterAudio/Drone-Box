@@ -1043,7 +1043,20 @@ pub fn wave_icon(p: &egui::Painter, c: Pos2, shape: usize, col: Color32) {
             at(0.75, 0.0),
             at(1.0, 0.0),
         ],
-        _ => vec![at(0.0, 0.0), at(0.5, 1.0), at(0.5, 0.0), at(1.0, 1.0), at(1.0, 0.0)],
+        3 => vec![at(0.0, 0.0), at(0.5, 1.0), at(0.5, 0.0), at(1.0, 1.0), at(1.0, 0.0)],
+        // Pump: two ducks, each swelling back quickly and easing in at the top.
+        _ => {
+            let mut v = vec![at(0.0, 1.0)];
+            for c in 0..2 {
+                let x0 = c as f32 * 0.5;
+                v.push(at(x0 + 0.01, 0.0));
+                for i in 1..=12 {
+                    let q = i as f32 / 12.0;
+                    v.push(at(x0 + 0.01 + q * 0.49, 1.0 - (-q * 4.0).exp()));
+                }
+            }
+            v
+        }
     };
     p.add(Shape::line(pts, Stroke::new(1.5, col)));
 }
@@ -1525,7 +1538,7 @@ impl Perf {
         // LFO
         let cur = string(k, "lfoShape", "sine").to_string();
         let mut s = index_of(&LFO_SHAPES, &cur).unwrap_or(0);
-        for (i, &kx) in [840.0, 876.0, 912.0, 948.0].iter().enumerate() {
+        for (i, &kx) in [840.0, 876.0, 912.0, 948.0, 984.0].iter().enumerate() {
             if cx.key(
                 kx,
                 y + 103.0,

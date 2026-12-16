@@ -241,7 +241,7 @@ dl dd{margin:2px 0 0 18px}
   <h2><span class="pn">Part 5</span> Shaping, wobbling and drowning it</h2>
   <p>The bottom row of the panel is where you shape the whole drone.</p>
   <h3>LFO 1 and LFO 2 <span class="r">red</span></h3>
-  <p>LFOs are slow, invisible hands turning knobs for you. Pick a <b>Destination</b> (Off, Filter, Pitch, Volume or Pan), a <b>Wave</b> (sine, triangle, square, saw), a <b>Rate</b> (from one cycle every few minutes up to 12 Hz; below 1 Hz the readout shows seconds per cycle) and a <b>Depth</b>.</p>
+  <p>LFOs are slow, invisible hands turning knobs for you. Pick a <b>Destination</b> (Off, Filter, Pitch, Volume or Pan), a <b>Wave</b> on its knob (Sine, Triangle, Square, Saw or Pump), a <b>Rate</b> (from one cycle every few minutes up to 12 Hz; below 1 Hz the readout shows seconds per cycle) and a <b>Depth</b>.</p>
   <ul>
     <li><b>Filter:</b> the sound slowly opens and closes. The classic.</li>
     <li><b>Pitch:</b> a gentle wobble. Keep the depth low unless you're scoring a seasickness documentary.</li>
@@ -250,11 +250,11 @@ dl dd{margin:2px 0 0 18px}
   </ul>
   <p><b>Sync</b> makes the LFO keep time with the sequencer's tempo (see <i>The sequencer</i>). With Sync lit, the Rate fader picks a note length instead of a speed: 4 bars, 2 bars, 1 bar, 1/2, 1/4. (dotted), 1/4, 1/8., 1/4T (triplet), 1/8, 1/8T, 1/16, 1/16T or 1/32. Change the tempo and the LFO follows. While the sequencer plays, the LFO is locked to the beat, so it lines up with the notes every time round:</p>
   <ul>
-    <li><b>The trance pump:</b> Volume, Saw, 1/4, Depth about 60%. The saw drops to its lowest on every beat and swells back up, as if a kick drum were pushing the pad out of the way.</li>
+    <li><b>The trance pump:</b> Volume, Pump, 1/4, Depth about 70%. On every beat the drone ducks out of the way (in about a hundredth of a second), then springs back up and eases in, just like a pad sidechained to a kick drum. Saw does a gentler version: its swell back up is a straight line, so it sounds slower.</li>
     <li><b>The gate:</b> Volume, Square, 1/16, Depth 100%. The drone chops into sixteenths. Square is open on the beat.</li>
     <li><b>The slow sweep:</b> Filter, Triangle, 4 bars: the filter opens and closes over four bars, in step with the phrase.</li>
   </ul>
-  <p>With the sequencer stopped, a synced LFO still runs at the tempo's speed, just not locked to anything. In Free time a beat is one second. The browser version doesn't know about Sync, and plays the Rate as before.</p>
+  <p>With the sequencer stopped, a synced LFO still runs at the tempo's speed, just not locked to anything. In Free time a beat is one second. The browser version doesn't know about Sync, and plays the Rate as before; it doesn't know Pump either, and plays a sine instead.</p>
   <h3>Filter <span class="g">green</span></h3>
   <p>Removes parts of the sound. <b>LPF</b> keeps the lows (muffled, warm), <b>BPF</b> keeps a band (nasal), <b>HPF</b> keeps the highs (thin), <b>Notch</b> removes a band (hollow), and <b>Ladder</b> is a warm, saturating low-pass with a <b>Drive</b> knob that thickens things up. <b>Cutoff</b> is where it bites; <b>Reso</b> makes it ring at that point. High Reso plus a slow LFO on the filter is basically a whale song generator.</p>
   <h3>Swell</h3>
@@ -299,7 +299,7 @@ dl dd{margin:2px 0 0 18px}
     <li><b>Voice:</b> Wave, Octave, <b>Scale</b>, Glide, Attack, Release, Level, Pan.</li>
     <li><b>Scale</b> darkens the strips outside it: All 12, Penta (pentatonic, impossible to play a wrong note), Major, Minor, Bhairav (a dramatic raga scale) and Harmonic. The octave strip is always on.</li>
     <li><b>Filter:</b> LPF, BPF, HPF or Ladder, with Cutoff, Reso and Drive.</li>
-    <li><b>LFO:</b> a wave and a Rate, with depths for <b>Pitch</b> (vibrato), <b>Filter</b> (wah) and <b>Level</b> (tremolo).</li>
+    <li><b>LFO:</b> a wave (Pump included) and a Rate, with depths for <b>Pitch</b> (vibrato), <b>Filter</b> (wah) and <b>Level</b> (tremolo).</li>
   </ul>
   <p class="ic remember"><b>REMEMBER</b> The Keys go through the delay and reverb, but not the drone's filter. So you can have a dark, muffled drone with a bright melody on top. And in the Effects window, the Keys can have effects of their own.</p>
   <p class="ic tip"><b>TIP</b> Load <i>Tanpura Fifths</i>, set the Keys <b>Scale</b> to <b>Bhairav</b>, Voices to <b>Mono</b>, and slide around slowly. Instant raga-flavoured vibes. Please don't tell any actual sitar players we said that.</p>

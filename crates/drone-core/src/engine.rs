@@ -1153,6 +1153,35 @@ mod tests {
         assert_eq!(e.p.volume, 0.05);
     }
 
+    /// A synced Pump ducks on each beat (its bottom a moment after it) and is most of the way back by the
+    /// half beat, without a jump anywhere.
+    #[test]
+    fn a_synced_pump_ducks_on_the_beat() {
+        let mut p = factory().pop().unwrap();
+        p.lfos[0].sync = true;
+        p.lfos[0].div = "1/4".into();
+        p.lfos[0].shape = "pump".into();
+        p.lfos[0].target = "volume".into();
+        p.lfos[0].depth = 0.8;
+        let mut e = engine(&p);
+        let sq = crate::seq::normalize(&serde_json::json!({"bpm": 120, "patterns": [{"len": 4}]}));
+        e.seq_set(Box::new(crate::seq::SeqData::from_value(&sq)));
+        e.seq_play();
+        // A beat at 120 is 24000 samples: the bottom comes 2% in, and by the half beat it's well up.
+        let mut ys = vec![];
+        for _ in 0..24000 {
+            e.tick();
+            ys.push(e.lfo_out[0]);
+        }
+        let (lo, at) = ys
+            .iter()
+            .enumerate()
+            .fold((2.0, 0), |m, (i, &y)| if y < m.0 { (y, i) } else { m });
+        assert!(lo < -0.99 && (400..600).contains(&at), "{lo} at {at}");
+        assert!(ys[12000] > 0.6, "{}", ys[12000]);
+        assert!(ys.windows(2).all(|w| (w[1] - w[0]).abs() < 0.01));
+    }
+
     /// A synced LFO keeps time with the Transport: on the beat while it plays (the saw's drop and the
     /// square's opening land on it), and at the tempo's rate while it's stopped.
     #[test]

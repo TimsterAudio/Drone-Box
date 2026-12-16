@@ -88,6 +88,7 @@ Started 2026-12-02. The two are separate modules in the engine (`seq.rs`, `loope
 - [ ] Drone Box as a **plugin** (VST3 / CLAP, via nih-plug) inside a DAW
 - [ ] Use more than one CPU core for heavy parts (granular, many loop tracks)
 - [ ] MIDI in (keyboards and controllers for the Keys, plates and knobs)
+- [ ] **MIDI file import into the Sequencer:** load a standard MIDI file (`.mid`, type 0 or 1) into a pattern as Keys notes, with velocities as pressure. Choose the track or channel, and whether the drone's root follows the file's key; the tempo comes from the file or keeps the patch's; notes outside the Keys' range fold into it by octaves; pitch bends become slides (as the sequencer already records). The pattern's length rounds up to whole bars. Export of a pattern to a MIDI file could follow.
 
 <details><summary>The October 2026 plan (superseded)</summary>
 

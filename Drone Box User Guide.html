@@ -86,7 +86,7 @@ dl dd{margin:2px 0 0 18px}
   <div class="maker">Timster's Audio Works - <b>Drone Box</b></div>
   <h1><span class="brand">DRONE BOX</span><br>for Dummies<sup>*</sup></h1>
   <p class="tag">The unofficial, slightly cheeky user guide to the synth that plays one note forever, on purpose. Now in a native edition: no browser required.</p>
-  <p class="ver">For Drone Box <b>v0.8.1</b> on Windows and Linux</p>
+  <p class="ver">For Drone Box <b>v0.8.1</b> on Windows, macOS and Linux</p>
   <p class="fine">* Dummies not included. Drones extremely included. Not affiliated with any famous yellow book series, which would probably like us to say so.</p>
   <div class="stripe"></div>
 </header>
@@ -169,8 +169,8 @@ dl dd{margin:2px 0 0 18px}
 <section id="p2">
   <h2><span class="pn">Part 2</span> Making a noise in under a minute</h2>
   <ol class="steps">
-    <li><b>Get it.</b> Download the zip (Windows) or the tarball (Linux) from the Drone Box releases page, and unpack it anywhere: your desktop, a USB stick, a folder called "serious music". There's nothing to install. The whole program is one file, with this book next to it.</li>
-    <li><b>Open it.</b> Double-click <code>drone-box.exe</code> on Windows, or run <code>./drone-box</code> on Linux.</li>
+    <li><b>Get it.</b> Download the zip (Windows), the disk image (Mac) or the tarball (Linux) from the Drone Box releases page, and unpack it anywhere (on a Mac, open the disk image and drag <b>Drone Box</b> to Applications): your desktop, a USB stick, a folder called "serious music". There's nothing to install. The whole program is one file, with this book next to it.</li>
+    <li><b>Open it.</b> Double-click <code>drone-box.exe</code> on Windows or <b>Drone Box</b> on a Mac, or run <code>./drone-box</code> on Linux. (The first time on a Mac, it may say Apple can't check it for malicious software: see <i>My Mac won't open it</i> in Part 13.)</li>
     <li><b>Turn your speakers down.</b> Seriously. Start low.</li>
     <li><b>Press Play / Stop</b> (the big red key, top right) or hit <kbd>Space</kbd>.</li>
     <li><b>Wait.</b> The sound fades in over a few seconds. This is the <b>Swell</b> doing its job, not your computer having a think.</li>
@@ -197,7 +197,7 @@ dl dd{margin:2px 0 0 18px}
     <dt>Look · Colours</dt><dd>Two menus. The <b>Look</b> changes the hardware itself, not just the paint: <b>Panel</b> (the original), <b>Blue Line</b> (silver-skirted knobs, square buttons, blue rules), <b>Walnut</b> (aluminium knobs between wooden cheeks), <b>Rocker</b> (knobs with printed scales and rocker switches), <b>Patchbay</b> (white-skirted knobs and printed boxes, with a little patch cable for show), <b>Mocha</b> (flat knobs, membrane keys and a green LCD, very 1983), <b>Prism</b> (colour-coded modules and glowing round buttons), and <b>TAW Linen</b> and <b>TAW Graphite</b>, the calm hi-fi look of Timster's other apps. Each look comes in its own colours; the <b>Colours</b> menu underneath puts any of fifteen colour schemes on it instead, or goes back to "Look's own". Every control is in every look, in the same place.</dd>
     <dt>Knobs</dt><dd><b>Colour</b> tints each knob by what it does; <b>Pointer</b> keeps knobs plain and colours only the pointer. Same information, different taste.</dd>
     <dt>View</dt><dd><b>Panel</b> and <b>Play</b>. See <a href="#p8">Part 8</a>.</dd>
-    <dt>Audio · FX</dt><dd><b>Setup</b> opens the Setup window: how the panel fits the window (<b>Fill the width</b>, scrolling up and down, or <b>Show it whole</b>), then the audio: the audio system (WASAPI on Windows, ALSA on Linux), the output, the looper's input, the sample rate and the buffer size. <b>FX</b> opens the Effects window: see <a href="#p8s">Part 8½</a>.</dd>
+    <dt>Audio · FX</dt><dd><b>Setup</b> opens the Setup window: how the panel fits the window (<b>Fill the width</b>, scrolling up and down, or <b>Show it whole</b>), then the audio: the audio system (WASAPI on Windows, CoreAudio on a Mac, ALSA on Linux), the output, the looper's input, the sample rate and the buffer size. <b>FX</b> opens the Effects window: see <a href="#p8s">Part 8½</a>.</dd>
     <dt>Play / Stop</dt><dd>The big red key (or a switch, in the TAW looks). You know this one.</dd>
   </dl>
   <h3>Driving the controls</h3>
@@ -485,7 +485,7 @@ dl dd{margin:2px 0 0 18px}
     <tr><td><b>Ladder Wind</b></td><td>Pink noise through a resonant ladder filter: wind, whistles and weather.</td></tr>
     <tr><td><b>Init</b></td><td>One plain sine wave. A blank canvas, or a very boring patch, depending on your mood.</td></tr>
   </table>
-  <p class="ic remember"><b>REMEMBER</b> Your saved patches live with Drone Box's settings on this computer: in <code>%APPDATA%\drone-box\data</code> on Windows, and <code>~/.local/share/drone-box</code> on Linux. Use <b>Export</b> to keep a copy somewhere safe.</p>
+  <p class="ic remember"><b>REMEMBER</b> Your saved patches live with Drone Box's settings on this computer: in <code>%APPDATA%\drone-box\data</code> on Windows, <code>~/Library/Application Support/drone-box</code> on a Mac, and <code>~/.local/share/drone-box</code> on Linux. Use <b>Export</b> to keep a copy somewhere safe.</p>
   <p class="ic tip"><b>TIP</b> Patches from the web version load here, and patches exported here load there, so your old drones come with you.</p>
 </section>
 
@@ -509,6 +509,11 @@ dl dd{margin:2px 0 0 18px}
     <ol><li>Load <b>Tanpura Fifths</b>. In the sequencer set <b>Time</b> to <b>Free</b> and the <b>Length</b> to 32 (that's about two minutes).</li><li>Press <b>Rec</b>, then <b>Play</b>.</li><li>Over the two minutes, slowly open the filter, change the root note once, and bring OSC 5 in with its level fader.</li><li>Press <b>Rec</b> to stop recording, and let it evolve by itself. Forever. You've made an installation. Apply for an arts grant.</li></ol></div>
   <div class="recipe"><h3>The fading tapestry</h3>
     <ol><li>Set the looper's <b>Sync</b> to <b>Free</b>, and every track's <b>Keep</b> to about 75%.</li><li>Record a 10-second loop of the drone on track 1, and an 11-second one on track 2 after changing the root note.</li><li>Overdub a few Keys phrases on track 3, set to <b>Half</b>.</li><li>Let the loops drift against each other while the overdubs slowly fade. Nothing ever repeats exactly. Neither do you.</li></ol></div>
+  <div class="recipe"><h3>The pump, with a free drone on top</h3>
+    <p>The trance trick: a pad that ducks on every beat, as if a kick drum were shoving it out of the way. Record the pump into the looper, then take it off the live drone, and play freely over the top.</p>
+    <ol><li><b>Start the clock.</b> Open the <b>Sequencer</b>, set <b>Time</b> to <b>Tempo</b> and pick a tempo (124 is a nice start). An empty pattern is fine: you only need its beat. Press its <b>Play</b>; the drone starts with it.</li><li><b>Make the pump.</b> LFO 1: Destination <b>Volume</b>, Wave <b>Saw</b>, light <b>Sync</b>, Rate <b>1/4</b>, Depth about 75%. The drone now dips on every beat and swells back.</li><li><b>Record it.</b> Light the <b>Looper</b> tab and set <b>Sync</b> to <b>Bars</b>. On track 1, choose <b>Synth</b> and press <b>Rec</b>: it waits for the bar line, then records. Press it again after 1, 2 or 4 bars; the loop closes on a bar line and plays straight away, locked to the beat. (Keep your hands off the Keys while it records: Synth records everything.)</li><li><b>Take the pump off the live drone.</b> LFO 1's <b>Depth</b> to 0 (or its Destination to <b>Off</b>). The loop keeps pumping; the drone holds still.</li><li><b>Play over it.</b> Change the root, the oscillators, the filter; play the plates and the Keys. Balance the two with the track's <b>Level</b>.</li></ol>
+    <p class="ic tip"><b>TIP</b> The loop keeps the chord you recorded, so a change of key on top can rub against it. Record something that can't clash: mute all but a root and a fifth before you record, or start from <b>Ladder Wind</b> and record a pump of pure filtered noise, a breathing rhythm with no pitch at all. Then the drone on top can go anywhere.</p>
+    <p>More: <b>Half</b> on the loop gives a slower, deeper pump. A second track recorded with LFO 1 on <b>Square</b> at <b>1/16</b> adds a gated shimmer. Overdub with <b>Keep</b> under 100% and the pump slowly dissolves. Leave the sequencer playing: the loop is a fixed length, so it won't follow a change of tempo.</p></div>
   <div class="recipe"><h3>The Bagpiper's Revenge</h3>
     <p>If you have the <code>Highland-Bagpipes.dronebox.json</code> patch, <b>Import</b> it. Drones at 120 and 240 Hz, a Mono chanter on the Keys. Play the strips 1/1, 9/8, 5/4, 4/3, 3/2, 5/3, 7/4 and 2/1, and flick a quick 7/4 before each note for an authentic grace note. Add a <b>Drive</b> on the Keys for extra reedy menace. Neighbours may form a pipe band, or a mob.</p></div>
 </section>
@@ -516,6 +521,8 @@ dl dd{margin:2px 0 0 18px}
 <section id="p11">
   <h2><span class="pn">Part 13</span> When things go wrong</h2>
   <dl class="trouble">
+    <dt>My Mac won't open it.</dt><dd>Drone Box isn't signed with an Apple developer certificate (that costs a yearly fee, and Drone Box is free), so the first time, macOS says it can't check it and offers only <b>Done</b> or <b>Move to Bin</b>. Choose <b>Done</b>, then open <b>System Settings › Privacy &amp; Security</b>, scroll down to "Drone Box was blocked" and press <b>Open Anyway</b>. (On macOS 14 and earlier, Control-click the app and choose <b>Open</b>.) It opens normally from then on. If you're comfortable in Terminal, <code>xattr -dr com.apple.quarantine "/Applications/Drone Box.app"</code> does the same.</dd>
+    <dt>The looper's Input is silent on a Mac.</dt><dd>macOS asks before any app hears the microphone: say <b>OK</b> when Drone Box asks. If you said no, turn Drone Box on in <b>System Settings › Privacy &amp; Security › Microphone</b>, then press <b>Apply</b> in <b>Setup</b>.</dd>
     <dt>There's no sound.</dt><dd>Press <b>Play</b> (or <kbd>Space</kbd>). Check the footer: if it says the audio device isn't available, open <b>Setup</b> and pick your output (or "Default"). Check the <b>Volume</b> knob, your computer's volume, and that nothing is soloed (Solo silences everything else). Wait for the Swell: Fade In might be set to 30 seconds by a past version of you.</dd>
     <dt>It crackles or breaks up.</dt><dd>Open <b>Setup</b> and pick a bigger <b>Buffer</b>: a little more delay between touching and hearing, a lot more breathing room for your computer. Plug in your laptop, avoid Bluetooth headphones if you can, and try a lighter patch (fewer Keys voices, less Fold and FM, fewer effects).</dd>
     <dt>The echoes go on forever.</dt><dd>High Feedback does that, on the Delay or on a Tape Delay effect. Turn <b>Amount</b>, <b>Feedback</b> or the effect's <b>Mix</b> down, or switch the effect off.</dd>

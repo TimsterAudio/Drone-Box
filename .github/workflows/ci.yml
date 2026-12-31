@@ -58,6 +58,26 @@ jobs:
           name: drone-box-windows-x86_64
           path: drone-box
 
+  macos:
+    name: macOS
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The golden renders run here too: the Mac must sound like the browser version as well.
+      - run: cargo test --workspace
+      - name: Build the app and the disk image
+        run: packaging/macos/bundle.sh "$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)" drone-box-macos-universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: drone-box-macos-universal
+          path: drone-box-macos-universal.dmg
+
   browser:
     name: Browser version
     runs-on: ubuntu-24.04

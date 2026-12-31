@@ -124,7 +124,7 @@ Each theme recolours these roles (`th.keys.red`, `.orange`, `.yellow`, `.cream`,
 - **Sequenced plates** glow in the look's accent colour (your hands glow amber), with a ring where the sequencer holds them.
 - **Coming in step 3:** the Seq tab, and Monitor's own window.
 - Each oscillator strip has a 2-column grid of small knobs: Wave and Octave, Interval and Detune, Pan and Drift, Fold and FM. A tall Level fader runs beside them, as tall as the grid.
-- **Devices:** desktops and laptops, Windows and Linux.
+- **Devices:** desktops and laptops, Windows, macOS and Linux.
 
 ## Interaction
 

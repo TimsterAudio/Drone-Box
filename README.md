@@ -4,7 +4,7 @@ Timster's Audio Works · native **v0.8.1** · browser **v0.5.0**
 
 A six-oscillator drone synthesizer: just-intonation intervals, slow drift and beating, a ladder filter, swells, long delays and huge reverbs, for drones that breathe for as long as you let them.
 
-Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a **native app** for Windows and Linux, written in Rust: one folder, no install, no browser, and proper audio drivers. This repository holds both, so its history shows the whole evolution.
+Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a **native app** for Windows, macOS and Linux, written in Rust: one folder, no install, no browser, and proper audio drivers. This repository holds both, so its history shows the whole evolution.
 
 | | Where | Status |
 |---|---|---|
@@ -15,7 +15,7 @@ Drone Box began as a single web page (versions 0.1 to 0.5) and is now becoming a
 
 ### Trying it
 
-The user guide, *Drone Box for Dummies*, is [`Drone Box User Guide.html`](Drone%20Box%20User%20Guide.html) (also in every download). Download the latest release from [Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest): `drone-box-…-windows-x86_64.zip` or `drone-box-…-linux-x86_64.tar.gz`. Unpack it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux). Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
+The user guide, *Drone Box for Dummies*, is [`Drone Box User Guide.html`](Drone%20Box%20User%20Guide.html) (also in every download). Download the latest release from [Releases](https://github.com/TimsterAudio/Drone-Box/releases/latest): `drone-box-…-windows-x86_64.zip`, `drone-box-…-macos-universal.dmg` or `drone-box-…-linux-x86_64.tar.gz`. Unpack it anywhere and run `drone-box.exe` (Windows) or `./drone-box` (Linux); on a Mac, open the disk image and drag **Drone Box** to Applications. Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway. The Mac app isn't signed with an Apple developer certificate, so the first time macOS won't open it: choose Done, then System Settings › Privacy & Security › Open Anyway.
 
 Between releases, every push builds the same packages: open the repository's **Actions** tab, pick the latest **CI** run, and download them from its Artifacts.
 
@@ -25,7 +25,7 @@ Or build it yourself with [Rust](https://rustup.rs):
 cargo run --release
 ```
 
-On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-config` on Ubuntu or Debian). Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems all work through their ALSA support.
+On a Mac, `packaging/macos/bundle.sh VERSION NAME` builds the universal app and its disk image (it needs Xcode's command-line tools). On Linux, building needs the ALSA headers (`sudo apt install libasound2-dev pkg-config` on Ubuntu or Debian). Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems all work through their ALSA support.
 
 ### What it does (steps 1 and 2)
 

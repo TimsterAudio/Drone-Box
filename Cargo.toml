@@ -10,7 +10,7 @@ edition = "2021"
 name = "drone-box"
 version.workspace = true
 edition.workspace = true
-description = "Drone Box: a six-oscillator drone synthesizer, native for Windows and Linux"
+description = "Drone Box: a six-oscillator drone synthesizer, native for Windows, macOS and Linux"
 authors = ["Timster's Audio Works"]
 publish = false
 

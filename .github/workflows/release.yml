@@ -1,6 +1,6 @@
 # Publishes a GitHub release of the native app whenever main carries a version (from Cargo.toml) that
 # hasn't been released yet. Bump the version, move Unreleased in CHANGELOG.md into its section, merge to
-# main: the release `vX.Y.Z` appears with the Linux and Windows downloads and that version's changelog
+# main: the release `vX.Y.Z` appears with the Windows, Mac and Linux downloads and that version's changelog
 # as its notes. (The browser version has its own workflow, release-browser.yml.)
 #
 # A release only happens when the version changes, so it runs only on pushes that touch these files. On
@@ -15,6 +15,7 @@ on:
       - Cargo.toml
       - CHANGELOG.md
       - .github/workflows/release.yml
+      - packaging/**
   workflow_dispatch:
 
 concurrency:
@@ -104,9 +105,26 @@ jobs:
           name: pkg-windows
           path: drone-box-*.zip
 
+  macos:
+    name: Package macOS
+    needs: version
+    if: needs.version.outputs.exists == 'false' || github.ref != 'refs/heads/main'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: packaging/macos/bundle.sh "${{ needs.version.outputs.version }}" "drone-box-${{ needs.version.outputs.version }}-macos-universal"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-macos
+          path: drone-box-*.dmg
+
   publish:
     name: Publish release
-    needs: [version, linux, windows]
+    needs: [version, linux, windows, macos]
     if: github.ref == 'refs/heads/main' && needs.version.outputs.exists == 'false'
     runs-on: ubuntu-24.04
     permissions:
@@ -129,6 +147,7 @@ jobs:
           Each download has the user guide, `Drone Box User Guide.html`, next to the program.
 
           - **Windows** (`…-windows-x86_64.zip`): unzip it anywhere and run `drone-box.exe`. Nothing to install. Windows may warn that the app is from an unknown publisher: choose More info › Run anyway.
+          - **Mac** (`…-macos-universal.dmg`, Apple silicon and Intel, macOS 11 or later): open it and drag **Drone Box** to Applications. It isn't signed with an Apple developer certificate, so the first time macOS won't open it: choose Done, then System Settings › Privacy & Security › Open Anyway (on macOS 14 and earlier, Control-click the app › Open).
           - **Linux** (`…-linux-x86_64.tar.gz`): extract it and run `./drone-box`. Sound goes through ALSA, so PipeWire, PulseAudio and JACK systems work through their ALSA support.
 
           The browser version stays at v0.5.0 (fixes only).

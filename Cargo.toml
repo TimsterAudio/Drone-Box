@@ -3,14 +3,14 @@ members = ["crates/drone-core"]
 
 [workspace.package]
 # The native app's version. The browser version (browser/drone-box.html) keeps its own.
-version = "0.8.1"
+version = "0.8.2"
 edition = "2021"
 
 [package]
 name = "drone-box"
 version.workspace = true
 edition.workspace = true
-description = "Drone Box: a six-oscillator drone synthesizer, native for Windows and Linux"
+description = "Drone Box: a six-oscillator drone synthesizer, native for Windows, macOS and Linux"
 authors = ["Timster's Audio Works"]
 publish = false
 

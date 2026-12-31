@@ -1,5 +1,5 @@
 //! Sound out (and in) through cpal: WASAPI (and ASIO, in builds with the `asio` feature) on Windows,
-//! ALSA (and PipeWire or JACK through it) on Linux.
+//! CoreAudio on macOS, ALSA (and PipeWire or JACK through it) on Linux.
 //!
 //! The engine lives inside the output callback. The panel talks to it only through lock-free queues:
 //! commands in ([`Cmd`]), and out come things to drop ([`Garbage`]: old reverbs, patterns and loop

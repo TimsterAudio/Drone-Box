@@ -14,6 +14,9 @@ Drone Box comes to the Mac.
 - **Drone Box for the Mac:** a disk image with *Drone Box.app*, one program for Apple silicon and Intel Macs (macOS 11 or later), with its own icon. Sound goes through CoreAudio, and the looper's Input asks for the microphone the first time. It isn't signed with an Apple developer certificate, so the first open goes through System Settings › Privacy & Security › Open Anyway (the user guide shows how).
 - **The user guide** has a new recipe, *The pump, with a free drone on top*: record a tempo-synced pump into the looper, take it off the live drone, and play freely over it.
 
+### Changed
+- **The user guide has pictures**, and a new look to match the app's **TAW Graphite** look: the panel, the top strip, the oscillators, the bottom row, the Keys, the expression plates, Setup, and the Effects, Sequencer and Looper windows. Still one file that opens in any browser, with nothing downloaded.
+
 ## [0.8.1] — 2026-12-14
 
 From testing v0.8.0: the sequencer records the whole performance, the LFOs can keep time with the tempo, the panel fills the window's width (and scrolls), the Sequencer and Looper get their own windows, and the looper stops clicking.

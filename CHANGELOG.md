@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.8.2] — 2026-12-31
+
+Drone Box comes to the Mac.
+
 ### Added
 - **Drone Box for the Mac:** a disk image with *Drone Box.app*, one program for Apple silicon and Intel Macs (macOS 11 or later), with its own icon. Sound goes through CoreAudio, and the looper's Input asks for the microphone the first time. It isn't signed with an Apple developer certificate, so the first open goes through System Settings › Privacy & Security › Open Anyway (the user guide shows how).
 - **The user guide** has a new recipe, *The pump, with a free drone on top*: record a tempo-synced pump into the looper, take it off the live drone, and play freely over it.
